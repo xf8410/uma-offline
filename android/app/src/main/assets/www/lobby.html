@@ -768,8 +768,8 @@ L.parse(b64(GLB).buffer,"",g=>{
   let n=0,textured=0,hidden=0;
   g.scene.traverse(o=>{
     if(!o.isMesh)return; n++;
-    if(/sky000/.test(rawName)||/sky000/.test(o.name)){o.visible=false;hidden++;return;}
     const rawName=(o.userData&&o.userData.name)||o.name||"";
+    if(/sky000/.test(rawName)||/sky000/.test(o.name)){o.visible=false;hidden++;return;}
     const info=MAP[rawName]||MAP[rawName.replace(/_\d+$/,"")]||MAP[o.name];
     if(info&&info.tex&&info.tex.name&&TEX[info.tex.name]){
       const c=info.color||{r:1,g:1,b:1};
