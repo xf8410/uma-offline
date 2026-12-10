@@ -771,12 +771,14 @@ L.parse(b64(GLB).buffer,"",g=>{
     const rawName=(o.userData&&o.userData.name)||o.name||"";
     if(/sky000/.test(rawName)||/sky000/.test(o.name)){o.visible=false;hidden++;return;}
     const info=MAP[rawName]||MAP[rawName.replace(/_\d+$/,"")]||MAP[o.name];
-    if(info&&info.tex&&info.tex.name&&TEX[info.tex.name]){
+    /* base01 共用 base00 官方图集（其材质 TexEnv 为空，运行时共享绑定） */
+    const effInfo = (info && !info.tex && info.name && (info.name.includes("_base01") || info.name.includes("_base00_lm"))) ? {...info, tex:{name:"tex_env_home10001_main000_000_base00"}} : info;
+    if(effInfo&&effInfo.tex&&effInfo.tex.name&&TEX[effInfo.tex.name]){
       const c=info.color||{r:1,g:1,b:1};
       o.material=new THREE.MeshLambertMaterial({map:getTex(info.tex.name),color:new THREE.Color(c.r,c.g,c.b),side:THREE.DoubleSide});
       textured++;
-    } else if(info&&info.color){
-      o.material=new THREE.MeshLambertMaterial({color:new THREE.Color(info.color.r,info.color.g,info.color.b),side:THREE.DoubleSide});
+    } else if(effInfo&&effInfo.color){
+      o.material=new THREE.MeshLambertMaterial({color:new THREE.Color(effInfo.color.r,effInfo.color.g,effInfo.color.b),side:THREE.DoubleSide});
     } else {
       o.material=new THREE.MeshLambertMaterial({color:0x9fb4cc,side:THREE.DoubleSide});
     }
