@@ -74,6 +74,7 @@ jobs:
                   w, h, b = 256, 256, 6
               bgra = decode_astc(data, w, h, b, b)
               img = Image.frombytes("RGBA", (w, h), bgra, "raw", "BGRA")
+              img = img.transpose(Image.FLIP_TOP_BOTTOM)   # Unity 贴图原点在左下
               img.save(os.path.join(d, name + ".png"))
               print(name, w, h, b, len(data), "->", img.size)
           PY
