@@ -790,7 +790,7 @@ L.parse(b64(GLB).buffer,"",g=>{
 },e=>{hud.textContent="lobby ERR "+e;});
 L.parse(b64(CHR).buffer,"",g=>{
   chara=g.scene;
-  chara.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material]; const mapped=ms.map(m=>{ const nm=new THREE.MeshLambertMaterial({side:THREE.DoubleSide, skinning:true}); if(m&&m.map){ nm.map=m.map; } if(m&&m.color){ nm.color.copy(m.color); } return nm; }); o.material=Array.isArray(o.material)?mapped:mapped[0]; } });
+  chara.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material]; const mapped=ms.map(m=>{ const nm=new THREE.MeshLambertMaterial({side:THREE.DoubleSide, skinning:true}); if(m&&m.map){ nm.map=m.map; } else { nm.color.setHex(0xdddddd); } return nm; }); o.material=Array.isArray(o.material)?mapped:mapped[0]; } });
   if(g.animations && g.animations.length){ const mx=new THREE.AnimationMixer(chara); const act=mx.clipAction(g.animations[0]); act.play(); mx.update(0.01); }
   const b0=new THREE.Box3().setFromObject(chara),s0=b0.getSize(new THREE.Vector3());
   const k=1.55/Math.max(s0.y,0.001);
