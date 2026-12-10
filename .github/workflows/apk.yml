@@ -65,8 +65,9 @@ jobs:
               name = os.path.basename(f)[:-5]
               data = open(f, "rb").read()
               meta = os.path.join(d, name + ".json")
-              if os.path.exists(meta):
-                  m = json.load(open(meta)); w, h, b = m["w"], m["h"], m.get("block", 6)
+              m = json.load(open(meta)) if os.path.exists(meta) else {}
+              if "w" in m and "h" in m:
+                  w, h, b = m["w"], m["h"], m.get("block", 6)
               elif "statusbox" in name:
                   w, h, b = 2048, 1024, 6
               else:
