@@ -52,15 +52,18 @@ class MainActivity : Activity() {
 
         override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
             while (GLES20.glGetError() != 0) {}
-            log += "GLES=${GLES20.glGetString(GLES20.GL_VERSION)?.take(26)}\n"
+            val ext = GLES20.glGetString(GLES20.GL_EXTENSIONS) ?: ""
+            val mx = IntArray(1); GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, mx, 0)
+            log += "GLES=${GLES20.glGetString(GLES20.GL_VERSION)?.take(22)} max=${mx[0]} astcExt=${ext.contains("ASTC")}\n"
             prog = build()
-            tex = uploadAstc("statusbox.astc", 2048, 1024)
+            tex = uploadAstc("statusbox.astc", 2048, 1024, 0x93B7)
+            val cheek = uploadAstc("cheek.astc", 256, 256, 0x93B7)
             fallback = checker()
             buildQuads("statusbox.json")
             act.setStatus(log)
         }
 
-        private fun uploadAstc(name: String, w: Int, h: Int): Int {
+        private fun uploadAstc(name: String, w: Int, h: Int, fmt: Int): Int {
             val bytes = act.assets.open(name).readBytes()
             val ids = IntArray(1); GLES20.glGenTextures(1, ids, 0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
@@ -72,8 +75,8 @@ class MainActivity : Activity() {
             val bx = (w + 5) / 6; val by = (h + 5) / 6
             log += "astc=${bytes.size} expect=${bx * by * 16} (${bx}x${by}) "
             while (GLES20.glGetError() != 0) {}
-            GLES20.glCompressedTexImage2D(GLES20.GL_TEXTURE_2D, 0, 0x93B7, w, h, 0, bytes.size, buf)
-            err("astcErr")
+            GLES20.glCompressedTexImage2D(GLES20.GL_TEXTURE_2D, 0, fmt, w, h, 0, bytes.size, buf)
+            err("astc[" + name + "]")
             log += "\n"
             return ids[0]
         }
