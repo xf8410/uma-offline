@@ -1,0 +1,696 @@
+{
+ "pfb_env_home10001_main000_000:library_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "library_comp"
+ },
+ "pfb_env_home10001_main000_000:front_comp": {
+  "name": "mtl_env_home10001_main000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "front_comp"
+ },
+ "pfb_env_home10001_main000_000:classroom_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "classroom_comp"
+ },
+ "pfb_env_home10001_main000_000:right_comp": {
+  "name": "mtl_env_home10001_main000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "right_comp"
+ },
+ "pfb_env_home10001_main000_000:baseprop04": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "baseprop04"
+ },
+ "pfb_env_home10001_main000_000:baseprop03": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "baseprop03"
+ },
+ "pfb_env_home10001_main000_000:left_m_comp": {
+  "name": "mtl_env_home10001_main000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "left_m_comp"
+ },
+ "pfb_env_home10001_main000_000:baseprop02": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "baseprop02"
+ },
+ "pfb_env_home10001_main000_000:floor": {
+  "name": "mtl_env_home10001_main000_000_base00_lm00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "floor"
+ },
+ "pfb_env_home10001_main000_000:right_m_comp": {
+  "name": "mtl_env_home10001_main000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "right_m_comp"
+ },
+ "pfb_env_home10001_main000_000:left_comp": {
+  "name": "mtl_env_home10001_main000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "left_comp"
+ },
+ "pfb_env_home10001_main000_000:baseprop05": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "baseprop05"
+ },
+ "pfb_env_home10001_main000_000:baseprop01": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "baseprop01"
+ },
+ "pfb_env_home10001_main000_000:shop_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "shop_comp"
+ },
+ "pfb_env_home10001_main000_000:window_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "window_comp"
+ },
+ "pfb_env_home10001_main000_000:mirror_comp": {
+  "name": "mtl_env_home10001_main000_000_mirror00",
+  "color": {
+   "r": 0.7058823704719543,
+   "g": 0.9176470637321472,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "mirror_comp"
+ },
+ "pfb_env_home10001_main000_000:right2_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "right2_comp"
+ },
+ "pfb_env_home10001_main000_000:classroom2_comp": {
+  "name": "mtl_env_home10001_main000_000_base01",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "classroom2_comp"
+ },
+ "pfb_env_home10001_add000_012:shadow": {
+  "name": "mtl_env_home10001_add000_012_shadow00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "shadow"
+ },
+ "pfb_env_home10001_add000_014:light04": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light04"
+ },
+ "pfb_env_home10001_add000_014:light08": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light08"
+ },
+ "pfb_env_home10001_add000_014:light03": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light03"
+ },
+ "pfb_env_home10001_add000_014:light02_g7": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light02_g7"
+ },
+ "pfb_env_home10001_add000_014:light06": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light06"
+ },
+ "pfb_env_home10001_add000_014:light02": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light02"
+ },
+ "pfb_env_home10001_add000_014:track_light3": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "track_light3"
+ },
+ "pfb_env_home10001_add000_014:light01": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light01"
+ },
+ "pfb_env_home10001_add000_014:light07": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light07"
+ },
+ "pfb_env_home10001_add000_014:light05": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light05"
+ },
+ "pfb_env_home10001_add000_014:main01": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "main01"
+ },
+ "pfb_env_home10001_add000_014:light02_g1": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light02_g1"
+ },
+ "pfb_env_home10001_add000_014:light14": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light14"
+ },
+ "pfb_env_home10001_add000_014:light02_g6": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "light02_g6"
+ },
+ "pfb_env_home10001_add000_014:track_light2": {
+  "name": "mtl_env_home10001_add000_014_light00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": {
+   "name": "tex_env_home10001_add000_010_alpha00",
+   "scale": {
+    "x": 1,
+    "y": 1
+   },
+   "offset": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  "goName": "track_light2"
+ },
+ "pfb_env_home10001_sky000_000:sky_comp": {
+  "name": "mtl_env_home10001_sky000_000_sky00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "sky_comp"
+ },
+ "pfb_env_home10001_mid000_000:light_comp": {
+  "name": "mtl_env_home10001_mid000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "light_comp"
+ },
+ "pfb_env_home10001_mid000_000:track_comp": {
+  "name": "mtl_env_home10001_mid000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "track_comp"
+ },
+ "pfb_env_home10001_mid000_000:treeA3_comp": {
+  "name": "mtl_env_home10001_mid000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "treeA3_comp"
+ },
+ "pfb_env_home10001_mid000_000:pool_comp": {
+  "name": "mtl_env_home10001_mid000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "pool_comp"
+ },
+ "pfb_env_home10001_mid000_000:far_tree1_comp": {
+  "name": "mtl_env_home10001_mid000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "far_tree1_comp"
+ },
+ "pfb_env_home10001_mid000_000:treeA1_comp": {
+  "name": "mtl_env_home10001_mid000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "treeA1_comp"
+ },
+ "pfb_env_home10001_mid000_000:far_tree2_comp": {
+  "name": "mtl_env_home10001_mid000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "far_tree2_comp"
+ },
+ "pfb_env_home10001_mid000_000:treeA2_comp": {
+  "name": "mtl_env_home10001_mid000_000_alpha00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "treeA2_comp"
+ },
+ "pfb_env_home10001_mid000_000:ground_comp": {
+  "name": "mtl_env_home10001_mid000_000_base00",
+  "color": {
+   "r": 1,
+   "g": 1,
+   "b": 1,
+   "a": 1
+  },
+  "tex": null,
+  "goName": "ground_comp"
+ }
+}
