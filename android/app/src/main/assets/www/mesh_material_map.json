@@ -7,7 +7,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "library_comp"
  },
  "pfb_env_home10001_main000_000:front_comp": {
@@ -39,7 +41,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "classroom_comp"
  },
  "pfb_env_home10001_main000_000:right_comp": {
@@ -71,7 +75,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "baseprop04"
  },
  "pfb_env_home10001_main000_000:baseprop03": {
@@ -82,7 +88,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "baseprop03"
  },
  "pfb_env_home10001_main000_000:left_m_comp": {
@@ -114,7 +122,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "baseprop02"
  },
  "pfb_env_home10001_main000_000:floor": {
@@ -188,7 +198,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "baseprop05"
  },
  "pfb_env_home10001_main000_000:baseprop01": {
@@ -199,7 +211,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "baseprop01"
  },
  "pfb_env_home10001_main000_000:shop_comp": {
@@ -210,7 +224,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "shop_comp"
  },
  "pfb_env_home10001_main000_000:window_comp": {
@@ -221,7 +237,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "window_comp"
  },
  "pfb_env_home10001_main000_000:mirror_comp": {
@@ -243,7 +261,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "right2_comp"
  },
  "pfb_env_home10001_main000_000:classroom2_comp": {
@@ -254,7 +274,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_main000_000_base00"
+  },
   "goName": "classroom2_comp"
  },
  "pfb_env_home10001_add000_012:shadow": {
@@ -265,7 +287,9 @@
    "b": 1,
    "a": 1
   },
-  "tex": null,
+  "tex": {
+   "name": "tex_env_home10001_add000_000_shadow00"
+  },
   "goName": "shadow"
  },
  "pfb_env_home10001_add000_014:light04": {
