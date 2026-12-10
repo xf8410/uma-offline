@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>大厅</title>
+<style>html,body{margin:0;height:100%;background:#101820;overflow:hidden}
+#hud{position:fixed;left:8px;top:8px;color:#fff;font:11px/1.45 sans-serif;background:#000a;padding:6px 8px;border-radius:6px;white-space:pre;z-index:9}</style>
+</head><body><div id="hud">loading…</div>
+<script src="lib/three.min.js"></script><script src="lib/GLTFLoader.js"></script>
+<script>
+const hud = document.getElementById('hud');
+const Q = new URLSearchParams(location.search);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a2733);
+const cam = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.05, 5000);
+const rnd = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+rnd.setSize(innerWidth, innerHeight); rnd.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(rnd.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 1.5));
+const dl = new THREE.DirectionalLight(0xffffff, 0.85); dl.position.set(12, 22, 10); scene.add(dl);
+const d2 = new THREE.DirectionalLight(0xaaccff, 0.4); d2.position.set(-15, 10, -8); scene.add(d2);
+
+const loader = new THREE.GLTFLoader();
+const texLoader = new THREE.TextureLoader();
+const texCache = {};
+function getTex(name) {
+  if (!texCache[name]) {
+    const t = texLoader.load('../' + name + '.png');
+    t.flipY = false;
+    texCache[name] = t;
+  }
+  return texCache[name];
+}
+let matMap = {};
+let chara = null;
+
+function applyLobby() {
+  loader.load('lobby_clean_uv.glb', g => {
+    let n = 0, textured = 0, hidden = 0;
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      n++;
+      if (/sky000/.test(o.name)) { o.visible = false; hidden++; return; }
+      const info = matMap[o.name];
+      if (info && info.tex && info.tex.name) {
+        const c = info.color || {r:1,g:1,b:1};
+        o.material = new THREE.MeshLambertMaterial({map: getTex(info.tex.name), color: new THREE.Color(c.r, c.g, c.b), side: THREE.DoubleSide});
+        textured++;
+      } else if (info && info.color) {
+        o.material = new THREE.MeshLambertMaterial({color: new THREE.Color(info.color.r, info.color.g, info.color.b), side: THREE.DoubleSide});
+      } else {
+        o.material = new THREE.MeshLambertMaterial({color: 0x9fb4cc, side: THREE.DoubleSide});
+      }
+    });
+    scene.add(g.scene);
+    // 房间内机位：站在门口看向中央
+    const cv = (Q.get('cam') || '').split(',').map(Number);
+    const lk = (Q.get('look') || '').split(',').map(Number);
+    if (cv.length === 3 && cv.every(isFinite)) cam.position.set(cv[0], cv[1], cv[2]);
+    else cam.position.set(-0.6, 2.0, 38);
+    if (lk.length === 3 && lk.every(isFinite)) cam.lookAt(lk[0], lk[1], lk[2]);
+    else cam.lookAt(-0.6, 1.8, 8);
+    hud.textContent = 'meshes ' + n + ' textured ' + textured + ' hiddenSky ' + hidden;
+  }, undefined, e => { hud.textContent = 'lobby ERR ' + e; });
+}
+
+loader.load('chara.glb', g => {
+  chara = g.scene;
+  chara.traverse(o => { if (o.isMesh) o.material = new THREE.MeshLambertMaterial({color: 0xffffff, skinning: true, side: THREE.DoubleSide}); });
+  const b0 = new THREE.Box3().setFromObject(chara), s0 = b0.getSize(new THREE.Vector3());
+  const k = 1.55 / Math.max(s0.y, 0.001);
+  chara.scale.setScalar(k);
+  const b1 = new THREE.Box3().setFromObject(chara);
+  chara.position.y -= b1.min.y;
+  chara.position.x = -0.6; chara.position.z = 16;
+  chara.rotation.y = Math.PI;
+  scene.add(chara);
+  hud.textContent = (hud.textContent || '') + '\nchara h=' + s0.y.toFixed(2) + ' -> 1.55 @z16';
+}, undefined, e => { hud.textContent = (hud.textContent || '') + '\nchara ERR ' + e; });
+
+fetch('mesh_material_map.json').then(r => r.json()).then(m => { matMap = m; applyLobby(); })
+  .catch(() => applyLobby());
+
+(function loop(){ requestAnimationFrame(loop); rnd.render(scene, cam); })();
+addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); rnd.setSize(innerWidth, innerHeight); });
+</script></body></html>
