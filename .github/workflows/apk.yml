@@ -53,6 +53,24 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: 解 ASTC → PNG（构建期，用 CPU 解码）
+        run: |
+          python3 -m pip install --quiet texture2ddecoder pillow
+          python3 - <<PY
+          import json, glob, os
+          from texture2ddecoder import decode_astc
+          from PIL import Image
+          d = "android/app/src/main/assets"
+          for f in glob.glob(d + "/*.astc"):
+              name = os.path.basename(f)[:-5]
+              data = open(f, "rb").read()
+              w, h = (2048, 1024) if "statusbox" in name else (256, 256)
+              bgra = decode_astc(data, w, h, (6, 6))
+              img = Image.frombytes("RGBA", (w, h), bgra, "raw", "BGRA")
+              img.save(os.path.join(d, name + ".png"))
+              print(name, w, h, len(data), "->", img.size)
+          PY
+
       - name: 构建 APK
         working-directory: android
         run: gradle assembleRelease --no-daemon --stacktrace
