@@ -784,19 +784,20 @@ L.parse(b64(GLB).buffer,"",g=>{
     }
   });
   scene.add(g.scene);
-  cam.position.set(-0.6,1.62,20.5);
-  cam.lookAt(-0.6,1.35,16);
+  cam.position.set(-0.6,1.7,24);
+  cam.lookAt(-0.6,1.35,15);
   hud.textContent="meshes "+n+" textured "+textured+" hiddenSky "+hidden;
 },e=>{hud.textContent="lobby ERR "+e;});
 L.parse(b64(CHR).buffer,"",g=>{
   chara=g.scene;
-  chara.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material]; ms.forEach(m=>{ if(m){ m.side=THREE.DoubleSide; } }); } });
+  chara.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material]; const mapped=ms.map(m=>{ const nm=new THREE.MeshLambertMaterial({side:THREE.DoubleSide, skinning:true}); if(m&&m.map){ nm.map=m.map; } if(m&&m.color){ nm.color.copy(m.color); } return nm; }); o.material=Array.isArray(o.material)?mapped:mapped[0]; } });
+  if(g.animations && g.animations.length){ const mx=new THREE.AnimationMixer(chara); const act=mx.clipAction(g.animations[0]); act.play(); mx.update(0.01); }
   const b0=new THREE.Box3().setFromObject(chara),s0=b0.getSize(new THREE.Vector3());
   const k=1.55/Math.max(s0.y,0.001);
   chara.scale.setScalar(k);
   const b1=new THREE.Box3().setFromObject(chara);
   chara.position.y-=b1.min.y;
-  chara.position.x=-0.6; chara.position.z=16;
+  chara.position.x=-0.6; chara.position.z=15;
   chara.rotation.y=Math.PI;
   scene.add(chara);
   hud.textContent+="\nchara h="+s0.y.toFixed(2)+" -> 1.55";
