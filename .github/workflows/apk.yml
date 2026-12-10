@@ -65,7 +65,7 @@ jobs:
               name = os.path.basename(f)[:-5]
               data = open(f, "rb").read()
               w, h = (2048, 1024) if "statusbox" in name else (256, 256)
-              bgra = decode_astc(data, w, h, (6, 6))
+              bgra = decode_astc(data, w, h, 6, 6)
               img = Image.frombytes("RGBA", (w, h), bgra, "raw", "BGRA")
               img.save(os.path.join(d, name + ".png"))
               print(name, w, h, len(data), "->", img.size)
