@@ -3,9 +3,6 @@ name: APK
 on:
   push:
     branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/apk.yml"
   workflow_dispatch:
 
 jobs:
@@ -21,6 +18,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # 固定签名：keystore 用 cache 持久化，保证每次构建签名一致，可直接覆盖安装
+      - uses: actions/cache@v4
+        id: ks
+        with:
+          path: ~/.android/debug.keystore
+          key: uma-debug-keystore-v1
+
+      - name: 生成 debug keystore（仅首次）
+        if: steps.ks.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=uma-offline,OU=dev,O=uma,L=tokyo,C=JP"
+
+      - name: 打印签名指纹
+        run: |
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey | grep -E "SHA256|SHA1" | head -2
+
       - name: 准备 Android SDK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
@@ -28,17 +47,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null || true
-          ls $ANDROID_HOME/platforms || true
-
-      - name: 生成 debug keystore
-        run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -48,18 +57,7 @@ jobs:
         working-directory: android
         run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: 列出产物
-        run: ls -lh android/app/build/outputs/apk/release/ || true
-
       - uses: actions/upload-artifact@v4
         with:
           name: uma-offline-apk
           path: android/app/build/outputs/apk/release/*.apk
-
-      - name: 发布到 Release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.1-native
-          name: uma-offline v0.1 原生渲染验证
-          files: android/app/build/outputs/apk/release/*.apk
