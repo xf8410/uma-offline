@@ -79,6 +79,12 @@ jobs:
               print(name, w, h, b, len(data), "->", img.size)
           PY
 
+      - name: 拼装角色 GLB 并打前端补丁
+        run: |
+          cat android/app/src/main/assets/www/chara.glb.part* > /tmp/chara_new.glb
+          python3 android/patch_lobby_ci.py /tmp/chara_new.glb android/app/src/main/assets/www/lobby.html
+          rm -f android/app/src/main/assets/www/chara.glb.part* android/app/src/main/assets/www/probe.txt android/app/src/main/assets/www/probe512k.bin
+
       - name: 构建 APK
         working-directory: android
         run: gradle assembleRelease --no-daemon --stacktrace
