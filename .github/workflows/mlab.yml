@@ -4,37 +4,46 @@ on:
 jobs:
   meta:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: fetch metadata
+      - run: python3 -m pip install --quiet capstone
+      - name: fetch inputs
         run: |
           set -e
-          curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/meta.dat.gz -o meta.dat.gz
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          curl -sL $B/meta.dat.gz -o meta.dat.gz
           zcat meta.dat.gz > global-metadata.dat
-          ls -lh global-metadata.dat
-          od -A d -t x1 -N 16 global-metadata.dat
-      - name: parse header + methods
-        run: python3 android/ci/mlab_meta.py global-metadata.dat
-      - name: try Il2CppDumper too
-        if: always()
+          for p in 00 01 02 03; do curl -sL $B/so-part$p -o p$p; done
+          cat p00 p01 p02 p03 > libil2cpp.so.gz
+          gunzip -f libil2cpp.so.gz
+          ls -lh global-metadata.dat libil2cpp.so
+      - name: metadata parse
+        run: python3 android/ci/mlab_meta.py global-metadata.dat | tail -50
+      - name: disassemble story methods
         run: |
           set +e
-          URL=$(curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest | grep -oE "https://[^\"]*linux[^\"]*" | head -1)
-          echo "dumper: $URL"
-          curl -sL "$URL" -o d.zip
-          unzip -o -q d.zip -d dumper 2>/dev/null || true
-          find dumper -name "Il2CppDumper.dll" | head -2
-          DLL=$(find dumper -name "Il2CppDumper.dll" | head -1)
-          if [ -n "$DLL" ]; then
-            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part00 -o p00
-            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part01 -o p01
-            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part02 -o p02
-            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part03 -o p03
-            cat p00 p01 p02 p03 > libil2cpp.so.gz && gunzip -f libil2cpp.so.gz
-            ls -lh libil2cpp.so
-            dotnet "$DLL" libil2cpp.so global-metadata.dat dumpout > d.log 2>&1
-            echo "EXIT=$?"
-            tail -25 d.log
-            ls -la dumpout 2>/dev/null
-          fi
+          # 用 dump_cs 里的 RVA 做样例（dump 不在仓库，先看 ELF 结构）
+          python3 - <<PY
+          import struct
+          d=open("libil2cpp.so","rb").read()
+          phoff=struct.unpack_from("<Q",d,0x20)[0]
+          phentsize=struct.unpack_from("<H",d,0x36)[0]
+          phnum=struct.unpack_from("<H",d,0x38)[0]
+          print(f"PT_LOAD 段数={phnum}")
+          for i in range(phnum):
+              o=phoff+i*phentsize
+              t=struct.unpack_from("<I",d,o)[0]
+              if t!=1: continue
+              va=struct.unpack_from("<Q",d,o+16)[0]
+              fsz=struct.unpack_from("<Q",d,o+32)[0]
+              print(f"  va={va:#012x} size={fsz//1024//1024}MB")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mlab-out
+          path: |
+            methods.txt
+          retention-days: 7
+          if-no-files-found: warn
