@@ -57,7 +57,16 @@ jobs:
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           which gradle || echo "gradle not on PATH"
           gradle --version || true
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -80
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace > gradle.log 2>&1
+          RC=$?
+          echo "=== gradle exit: $RC ==="
+          echo "=== 编译错误 ==="
+          grep -E "^e: |error: |Unresolved|cannot find symbol|What went wrong" gradle.log | head -40
+          echo "=== 失败摘要 ==="
+          grep -A8 "What went wrong" gradle.log | head -30
+          echo "=== BUILD 结果 ==="
+          grep -E "BUILD (SUCCESSFUL|FAILED)" gradle.log
           echo "=== apk ==="
           find . -name "*.apk" | head
 
