@@ -1,0 +1,69 @@
+name: usm-tryall
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  tryall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip install --quiet lz4 requests
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p /tmp/f /tmp/x
+      - name: grab samples (direct CDN)
+        run: |
+          set -e
+          B=https://prd-storage-game-umamusume.akamaized.net/dl/resources/Generic
+          for h in Z7ZEV5UUZP44J5SYXVX2CNWC2HEJGDNH 2W55QZCVIOAT63RZQPDIWOF6A5LEZWMX Y6NP3WOHRJNC2GI3FWY4W7X5BPDXKVNU; do
+            curl -fsSL -o /tmp/$h.usm "$B/${h:0:2}/$h" || true
+          done
+          ls -lh /tmp/*.usm
+      - name: demux
+        run: |
+          for u in /tmp/*.usm; do
+            b=$(basename "$u" .usm)
+            python3 android/ci/usm_demux.py "$u" /tmp/x/$b.h264 || true
+          done
+          ls -lh /tmp/x
+      - name: try every decoder combo
+        run: |
+          set +e
+          i=0
+          for f in /tmp/x/*.h264; do
+            [ -f "$f" ] || continue
+            b=$(basename "$f" .h264)
+            echo "===== $b ====="
+            ffprobe -hide_banner -v error -show_entries stream=codec_name,width,height,nb_frames -of default=noprint_wrappers=1 "$f" 2>&1 | head -5
+            # 1 默认
+            ffmpeg -v error -y -i "$f" -frames:v 60 /tmp/f/${b}_1_%03d.png 2>/dev/null
+            # 2 容错
+            ffmpeg -v error -y -err_detect ignore_err -fflags +discardcorrupt -i "$f" -frames:v 60 /tmp/f/${b}_2_%03d.png 2>/dev/null
+            # 3 强制 h264
+            ffmpeg -v error -y -f h264 -r 30 -i "$f" -frames:v 60 /tmp/f/${b}_3_%03d.png 2>/dev/null
+            # 4 跳过前 4/8/16 字节
+            for n in 4 8 16; do
+              tail -c +$((n+1)) "$f" > /tmp/x/skip.h264
+              ffmpeg -v error -y -err_detect ignore_err -f h264 -i /tmp/x/skip.h264 -frames:v 30 /tmp/f/${b}_skip${n}_%03d.png 2>/dev/null
+            done
+            # 5 直接喂 usm
+            ffmpeg -v error -y -i "/tmp/$b.usm" -frames:v 30 /tmp/f/${b}_usm_%03d.png 2>/dev/null
+          done
+          echo "=== outputs ==="
+          ls /tmp/f | wc -l
+          ls /tmp/f | head -20
+          # 统计每组的文件数，非空的才是有解出的
+          for prefix in $(ls /tmp/f | sed 's/_[0-9]*\.png$//' | sort -u | head -20); do
+            n=$(ls /tmp/f/${prefix}_*.png 2>/dev/null | wc -l)
+            s=$(du -ch /tmp/f/${prefix}_*.png 2>/dev/null | tail -1 | cut -f1)
+            echo "$prefix  frames=$n  size=$s"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: usm-tryall
+          path: /tmp/f/
+          if-no-files-found: ignore
