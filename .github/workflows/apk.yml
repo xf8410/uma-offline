@@ -3,6 +3,13 @@ name: APK
 on:
   push:
     branches: [main]
+    # 只在这些路径变化时构建 APK，避免改 ci 脚本/文档也触发（省 Actions 额度）
+    paths:
+      - "android/app/**"
+      - "android/patch_lobby_ci.py"
+      - "android/*.gradle"
+      - "android/gradle.properties"
+      - ".github/workflows/apk.yml"
   workflow_dispatch:
 
 jobs:
