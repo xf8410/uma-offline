@@ -10,19 +10,22 @@
 
 ## 二、已完成（可直接用）
 
-### 1. 资源（20.10 GiB / 1163 assets，持续增加中）
+### 1. 资源（42.40 GiB / 2673 assets）
 
 | release | 内容 | 体积 |
 |---|---|---|
+| `android-sound-l1-v1` | 音频 l（1000 卷上限） | 13.85 GiB |
+| `android-sound-c-v1` | 音频 c | 8.45 GiB |
 | `android-movie-v1` | 视频 | 6.19 GiB |
 | `android-card-v1` | 卡面 + 剧情 | 4.42 GiB |
 | `android-sound-b-v1` | BGM | 4.29 GiB |
 | `android-misc-v1` | bg/outgame/lipsync/race/live/gacha | 2.64 GiB |
 | `android-chara-v1` | 角色 + UI 动画 | 1.37 GiB |
+| `assets-ui-v1` | iOS UI 切片 | 0.78 GiB |
 | `android-ui-v1` | shader/atlas/home/single | 0.21 GiB |
 | `android-prologue-v1` | 启动视频 30 段 | 0.17 GiB |
 
-**还在跑**：`sound/c`（8.6 GB）、`sound/l1/l2`（20 GB）
+**还在跑**：`android-sound-l3-v1`（补 l 的剩余 ~6.3 GiB）、`android-sound-v1`（v/s/j 约 4.9 GiB）
 
 ### 2. Unity 工程（可直接打开）
 
