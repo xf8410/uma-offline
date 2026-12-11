@@ -16,31 +16,34 @@ jobs:
           cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
           gunzip -f libil2cpp.so.gz
           zcat meta.dat.gz > global-metadata.dat
-          mkdir -p game && cp libil2cpp.so global-metadata.dat game/
-          ls -lh game/
+          # Android 标准结构
+          mkdir -p game/lib/arm64-v8a game/assets/bin/Data/Managed/Metadata
+          cp libil2cpp.so game/lib/arm64-v8a/
+          cp global-metadata.dat game/assets/bin/Data/Managed/Metadata/
+          find game -type f | head -10
+          ls -lh game/lib/arm64-v8a/ game/assets/bin/Data/Managed/Metadata/
 
-      - name: run capturing everything
+      - name: run
         run: |
           set +e
-          ./Cpp2IL --game-path game --output-root out > full_stdout.txt 2> full_stderr.txt
-          RC=$?
-          echo "=== EXIT CODE: $RC ==="
-          echo "=== STDOUT (full) ==="
-          cat full_stdout.txt
-          echo "=== STDERR (full) ==="
-          cat full_stderr.txt
-          echo "=== out 目录 ==="
-          ls -la out 2>/dev/null || echo "(no out dir)"
-          echo "=== 当前目录 ==="
-          ls -la | head -20
+          ./Cpp2IL --game-path game --output-root out > stdout.txt 2> stderr.txt
+          echo "=== EXIT: $? ==="
+          echo "=== STDOUT ==="
+          tail -60 stdout.txt
+          echo "=== STDERR ==="
+          tail -20 stderr.txt
+          echo "=== out ==="
+          ls -la out 2>/dev/null | head -15
+          find out -name "*.dll" 2>/dev/null | head -5
+          du -sh out 2>/dev/null
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cpp2il-full
+          name: cpp2il-out
           path: |
-            full_stdout.txt
-            full_stderr.txt
             out
+            stdout.txt
+            stderr.txt
           retention-days: 7
           if-no-files-found: warn
