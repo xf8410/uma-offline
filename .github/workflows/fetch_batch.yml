@@ -18,6 +18,10 @@ on:
         description: "1 = only list prefix groups, do not download"
         required: false
         default: ""
+      filter:
+        description: "regex to keep only matching asset names, e.g. ^sound/c/"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -36,6 +40,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           PLATFORM: ${{ inputs.platform }}
           DRY_RUN: ${{ inputs.dry_run }}
+          FILTER: ${{ inputs.filter }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 android/ci/fetch_batch.py
