@@ -37,7 +37,9 @@ android {
 
     // assets 里可能有大文件，关闭压缩
     androidResources {
-        noCompress += listOf("unity3d", "bundle", "assets", "resS", "dat")
+        noCompress += listOf("unity3d", "bundle", "assets", "resS", "dat",
+                             "globalgamemanagers", "globalgamemanagers.assets")
+        // level*/sharedassets* 走默认（体积小，压缩收益低但兼容性更好）
     }
 }
 
