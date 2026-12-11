@@ -1,0 +1,49 @@
+name: probe-usm
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip install --quiet lz4 requests pycryptodome
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p out /tmp/frames
+      - name: fetch prologue movies
+        env:
+          CATEGORIES: movie
+          FILTER: "prologue_logo"
+          TAG: android-prologue-v1
+          PLATFORM: Android
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 android/ci/fetch_batch.py
+      - name: demux + transcode + frames
+        run: |
+          set -x
+          f=$(ls out/files/movie/m/singlemode/*_00_00.usm 2>/dev/null | head -1)
+          echo "== target: $f"
+          python3 android/ci/usm_demux.py "$f" /tmp/usm
+          ls -lh /tmp/usm
+          for h in /tmp/usm/*.h264; do
+            [ -f "$h" ] || continue
+            echo "== ffprobe $h"
+            ffprobe -hide_banner -v error -show_entries stream=codec_name,width,height,nb_frames -of default=noprint_wrappers=1 "$h" || true
+            out=/tmp/frames/$(basename "$h" .h264).mp4
+            ffmpeg -hide_banner -v error -y -fflags +genpts -r 30 -i "$h" -c:v libx264 -preset veryfast -crf 20 "$out" || true
+            if [ -s "$out" ]; then
+              ffmpeg -hide_banner -v error -y -i "$out" -vf "select=eq(n\,0)" -frames:v 1 "/tmp/frames/$(basename "$h" .h264)_f0.png" || true
+              ffmpeg -hide_banner -v error -y -ss 1.5 -i "$out" -frames:v 1 "/tmp/frames/$(basename "$h" .h264)_f45.png" || true
+            fi
+          done
+          ls -lh /tmp/frames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: usm-frames
+          path: /tmp/frames/
+          if-no-files-found: ignore
