@@ -128,7 +128,7 @@ class CdnBridge(
         var page = 1
         while (page <= 12) {
             val body = String(getBytes(
-                "https://api.github.com/repos/$repo/releases/tags/$tag/../assets"
+                "https://api.github.com/repos/$repo/releases/tags/$tag"
             ), Charsets.UTF_8)
             // 简化处理：直接解析 name 字段
             val re = Regex("\"name\"\\s*:\\s*\"([^\"]+\\.tar)\"")
