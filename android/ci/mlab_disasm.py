@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Self-made IL2CPP method disassembler.
-
-Pipeline:
-  1. parse ELF64 (ARM64) program headers -> RVA/file-offset mapping
-  2. read method RVA list from a dump.cs style file (Il2CppDumper output)
-  3. disassemble N instructions at each RVA with capstone
-  4. print "Type.Method  RVA  <asm>" so the logic is readable
-
-Usage:
-  mlab_disasm.py libil2cpp.so dump_cs.bin [keyword] [max_methods]
-"""
+"""Self-made IL2CPP method disassembler (works with Il2CppDumper "RVA:/VA:" dumps)."""
 import struct, sys, re
 
 try:
@@ -17,72 +7,69 @@ try:
 except ImportError:
     capstone = None
 
+RE_RVA = re.compile(r"//\s*RVA:\s*(0x[0-9A-Fa-f]+)\s+VA:\s*(0x[0-9A-Fa-f]+)")
+RE_TYPE = re.compile(r"^\s*(?:public|private|internal|protected|static|sealed|abstract|partial|\s)*\b(class|struct|interface|enum)\s+([A-Za-z_][\w`<>,\.]*)")
+RE_SIG = re.compile(r"^\s*(?:public|private|internal|protected|static|virtual|override|abstract|sealed|extern|unsafe|new|readonly|\s)+[\w<>\[\],\.\?]+\s+([A-Za-z_][\w]*)\s*\(")
+
 
 class Elf:
     def __init__(self, path):
         self.d = open(path, "rb").read()
-        assert self.d[:4] == b"\x7fELF", "not ELF"
-        assert self.d[4] == 2, "not ELF64"
+        assert self.d[:4] == b"\x7fELF"
         e_phoff = struct.unpack_from("<Q", self.d, 0x20)[0]
         e_phentsize = struct.unpack_from("<H", self.d, 0x36)[0]
         e_phnum = struct.unpack_from("<H", self.d, 0x38)[0]
         self.segs = []
         for i in range(e_phnum):
-            off = e_phoff + i * e_phentsize
-            p_type = struct.unpack_from("<I", self.d, off)[0]
-            if p_type != 1:  # PT_LOAD
+            o = e_phoff + i * e_phentsize
+            if struct.unpack_from("<I", self.d, o)[0] != 1:
                 continue
-            p_flags = struct.unpack_from("<I", self.d, off + 4)[0]
-            p_offset = struct.unpack_from("<Q", self.d, off + 8)[0]
-            p_vaddr = struct.unpack_from("<Q", self.d, off + 16)[0]
-            p_filesz = struct.unpack_from("<Q", self.d, off + 32)[0]
-            p_memsz = struct.unpack_from("<Q", self.d, off + 40)[0]
-            self.segs.append(dict(off=p_offset, va=p_vaddr, fsz=p_filesz, msz=p_memsz, flags=p_flags))
-        print(f"ELF: {len(self.segs)} PT_LOAD segments")
-        for s in self.segs:
-            print(f"  va={s['va']:#012x} off={s['off']:#010x} fsz={s['fsz']//1024:>7}KB flags={s['flags']}")
+            flags = struct.unpack_from("<I", self.d, o + 4)[0]
+            p_off = struct.unpack_from("<Q", self.d, o + 8)[0]
+            p_va = struct.unpack_from("<Q", self.d, o + 16)[0]
+            p_fsz = struct.unpack_from("<Q", self.d, o + 32)[0]
+            self.segs.append((p_va, p_off, p_fsz, flags))
+        print(f"ELF: {len(self.segs)} PT_LOAD")
+        for va, off, fsz, fl in self.segs:
+            print(f"  va={va:#012x} off={off:#010x} {fsz/1048576:7.1f}MB flags={fl}")
 
-    def rva_to_off(self, rva):
-        for s in self.segs:
-            if s["va"] <= rva < s["va"] + s["fsz"]:
-                return s["off"] + (rva - s["va"])
+    def read(self, rva, n):
+        for va, off, fsz, fl in self.segs:
+            if va <= rva < va + fsz:
+                o = off + (rva - va)
+                return self.d[o:o + n]
         return None
-
-    def read_at(self, rva, n):
-        o = self.rva_to_off(rva)
-        if o is None:
-            return None
-        return self.d[o:o + n]
 
 
 def parse_dump(path):
-    """Yield (type, method, rva) from Il2CppDumper dump.cs text."""
+    """Yield dicts: type, name, rva. Signatures follow the RVA comment."""
     txt = open(path, "rb").read().decode("utf-8", "replace")
-    cur_type = None
+    lines = txt.split("\n")
+    cur_type = "?"
     out = []
-    for line in txt.split("\n"):
-        m = re.match(r"\s*(?:public|private|internal|protected).*?\b(class|struct|interface|enum)\s+([A-Za-z_][\w`<>]*)", line)
-        if m:
-            cur_type = m.group(2)
+    pending_rva = None
+    for i, line in enumerate(lines):
+        mt = RE_TYPE.match(line)
+        if mt:
+            cur_type = mt.group(2)
+            pending_rva = None
             continue
-        m = re.search(r"//\s*RVA:\s*(0x[0-9A-Fa-f]+)\s*Offset:\s*(0x[0-9A-Fa-f]+)\s*VA:\s*(0x[0-9A-Fa-f]+)", line)
-        if m:
-            rva = int(m.group(1), 16)
-            # 上一行是签名，从中抽方法名
-            prev = out[-1]["sig"] if out and out[-1].get("sig") else ""
-            name = "?"
-            mm = re.search(r"\b([A-Za-z_][\w]*)\s*\(", prev)
-            if mm:
-                name = mm.group(1)
-            out.append(dict(type=cur_type, name=name, rva=rva, sig=prev))
+        mr = RE_RVA.search(line)
+        if mr:
+            pending_rva = int(mr.group(1), 16)
             continue
-        s = line.strip()
-        if s and not s.startswith("//") and "{" not in s and "}" not in s:
-            if out:
-                out[-1]["sig"] = s
-            else:
-                out.append({"sig": s})
-    return [r for r in out if "rva" in r]
+        if pending_rva is not None:
+            s = line.strip()
+            if not s or s.startswith("//") or s in ("{", "}"):
+                continue
+            ms = RE_SIG.match(line)
+            name = ms.group(1) if ms else None
+            if name is None:
+                m2 = re.search(r"\b([A-Za-z_][\w]*)\s*\(", line)
+                name = m2.group(1) if m2 else "<unknown>"
+            out.append(dict(type=cur_type, name=name, rva=pending_rva, sig=s[:120]))
+            pending_rva = None
+    return out
 
 
 def main():
@@ -98,31 +85,33 @@ def main():
     print(f"\ndump: {len(methods)} methods with RVA")
 
     if keyword:
-        methods = [m for m in methods if keyword.lower() in (m["name"] or "").lower()
-                   or keyword.lower() in (m["type"] or "").lower()]
+        methods = [m for m in methods
+                   if keyword.lower() in m["type"].lower() or keyword.lower() in m["name"].lower()]
         print(f"matching '{keyword}': {len(methods)}")
 
+    if not methods:
+        return
+
     if capstone is None:
-        print("capstone 未安装，只输出 RVA 清单")
         for m in methods[:limit]:
             print(f"  {m['type']}.{m['name']}  RVA={m['rva']:#x}")
         return
 
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
-    md.detail = False
-
     for m in methods[:limit]:
         rva = m["rva"]
-        code = elf.read_at(rva, 256)
         print(f"\n=== {m['type']}.{m['name']}  RVA={rva:#x} ===")
+        print(f"    {m['sig']}")
+        code = elf.read(rva, 192)
         if code is None:
-            print("  (RVA 不在任何 PT_LOAD 段内)")
+            print("  (RVA not in any PT_LOAD)")
             continue
         n = 0
         for ins in md.disasm(code, rva):
-            print(f"  {ins.address:#x}:  {ins.mnemonic:<8} {ins.op_str}")
+            print(f"  {ins.address:#010x}:  {ins.mnemonic:<8} {ins.op_str}")
             n += 1
-            if n >= 24:
+            if n >= 20:
+                print("  ...")
                 break
 
 
