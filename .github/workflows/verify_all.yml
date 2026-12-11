@@ -1,0 +1,11 @@
+name: verify-all-volumes
+on:
+  workflow_dispatch:
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: verify
+        run: python3 android/ci/verify_all_volumes.py
