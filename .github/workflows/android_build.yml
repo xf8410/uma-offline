@@ -45,22 +45,21 @@ jobs:
           ls -lh dexdir/*.jar 2>/dev/null || echo "(no jar)"
       - name: extract unity classes (only com/unity3d/**)
         run: |
-          set -e
-          mkdir -p app-android/app/libs unitypick
+          set +e
+          rm -rf unitypick && mkdir -p app-android/app/libs unitypick
+          SRC=""
           for j in dexdir/*.jar; do
-            if unzip -l "$j" 2>/dev/null | grep -q "com/unity3d/player/UnityPlayer"; then
-              echo "source jar: $j"
-              rm -rf unitypick && mkdir -p unitypick
-              (cd unitypick && unzip -o -q "../../$j" "com/unity3d/*" 2>/dev/null || true)
-              echo "extracted:"
-              find unitypick -name "*.class" | wc -l
-              (cd unitypick && zip -q -r ../app-android/app/libs/unity-classes.jar com)
-              break
-            fi
+            if unzip -l "$j" 2>/dev/null | grep -q "com/unity3d/player/UnityPlayer"; then SRC="$j"; break; fi
           done
+          echo "source=$SRC"
+          if [ -z "$SRC" ]; then echo "!! 找不到含 UnityPlayer 的 jar"; exit 1; fi
+          unzip -o -q "$SRC" "com/unity3d/*" -d unitypick
+          echo "class count: $(find unitypick -name "*.class" | wc -l)"
+          find unitypick -name "*.class" | head -5
+          cd unitypick && zip -q -r ../app-android/app/libs/unity-classes.jar com ; cd ..
           ls -lh app-android/app/libs/
           echo "=== jar 内容抽样 ==="
-          unzip -l app-android/app/libs/unity-classes.jar | head -8
+          unzip -l app-android/app/libs/unity-classes.jar 2>/dev/null | head -8 || echo "(jar 读不了)"
       - name: gradle build
         run: |
           cd app-android
