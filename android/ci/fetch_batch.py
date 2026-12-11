@@ -23,6 +23,9 @@ GENERIC_BASE = "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Ge
 PLATFORM = os.environ.get("PLATFORM", "Android")
 import re as _re
 CATEGORIES = [c.strip() for c in _re.split(r"[,+;]", os.environ.get("CATEGORIES", "")) if c.strip()]
+# 可选：只看名字匹配该正则的资源（例如 FILTER=prologue_logo 只取启动动画）
+FILTER = os.environ.get("FILTER", "").strip()
+FILTER_RE = _re.compile(FILTER) if FILTER else None
 TAG = os.environ.get("TAG", "android-core-v1")
 VOL = int(os.environ.get("VOL_MB", "19")) * 1024 * 1024
 OUT = "out"
