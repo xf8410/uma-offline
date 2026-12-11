@@ -1,0 +1,13 @@
+name: fetch-android
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: python3 -m pip install --quiet lz4
+      - name: diagnostic (manifest layout only, no bulk download)
+        run: python3 android/ci/fetch_android.py
