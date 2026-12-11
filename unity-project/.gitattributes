@@ -1,0 +1,14 @@
+# Unity YAML 合并
+*.unity merge=unityyamlmerge eol=lf
+*.prefab merge=unityyamlmerge eol=lf
+*.asset merge=unityyamlmerge eol=lf
+*.meta merge=unityyamlmerge eol=lf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.fbx binary
+*.wav binary
+*.mp4 binary
+*.dll binary
+*.so binary
