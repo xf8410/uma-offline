@@ -1,0 +1,37 @@
+name: fetch-batch
+on:
+  workflow_dispatch:
+    inputs:
+      categories:
+        description: "comma separated categories (shader,chara,uianimation,atlas,home,single,...)"
+        required: true
+        default: "shader,chara,uianimation,atlas,home,single"
+      tag:
+        description: "release tag to upload into"
+        required: true
+        default: "android-core-v1"
+      platform:
+        description: "Android / iOS / Windows"
+        required: true
+        default: "Android"
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip install --quiet lz4
+          df -h /home/runner
+      - name: fetch + pack + upload
+        env:
+          CATEGORIES: ${{ inputs.categories }}
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 android/ci/fetch_batch.py
+          df -h /home/runner
