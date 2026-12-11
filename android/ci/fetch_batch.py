@@ -7,6 +7,7 @@ Env:
   PLATFORM    Android/iOS/Windows (default Android)
   VOL_MB      volume size MiB (default 19)
 """
+import threading
 import os, sys, json, hashlib, base64, tarfile, io, time, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
