@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       categories:
-        description: "comma separated categories (shader,chara,uianimation,atlas,home,single,...)"
+        description: "categories separated by + or ; (NOT comma: dispatch uses commas)"
         required: true
-        default: "shader,chara,uianimation,atlas,home,single"
+        default: "shader+chara+uianimation+atlas+home+single"
       tag:
         description: "release tag to upload into"
         required: true
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: deps
         run: |
-          python3 -m pip install --quiet lz4
+          python3 -m pip install --quiet lz4 requests pycryptodome
           df -h /home/runner
       - name: fetch + pack + upload
         env:
