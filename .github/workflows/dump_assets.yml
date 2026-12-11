@@ -1,0 +1,26 @@
+name: dump-assets
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Android / iOS / Windows"
+        required: true
+        default: "Android"
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: python3 -m pip install --quiet lz4
+      - name: dump manifest tree
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: python3 android/ci/dump_assets.py
+      - name: upload manifest json
+        uses: actions/upload-artifact@v4
+        with:
+          name: assets-manifest-${{ inputs.platform }}
+          path: out/
+          retention-days: 30
