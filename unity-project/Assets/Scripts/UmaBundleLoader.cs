@@ -21,6 +21,12 @@ namespace UmaMeta.Assets
 
         private static string _bundleRoot;
 
+        /// <summary>
+        /// true = 资源已经是明文（CDN 流水线在服务端剥过 XOR），跳过解密。
+        /// 默认 false，兼容从官方 CDN 直接下的原始 bundle。
+        /// </summary>
+        public static bool SkipDecrypt = true;
+
         /// <summary>资源根目录，默认 persistentDataPath/assetbundles，可指向解包目录。</summary>
         public static string BundleRoot
         {
@@ -72,7 +78,7 @@ namespace UmaMeta.Assets
                 Debug.LogError("[UmaBundleLoader] 读取失败: " + full + " -> " + e.Message);
                 return null;
             }
-            byte[] plain = Decrypt(raw);
+            byte[] plain = LooksDecrypted(raw) ? raw : Decrypt(raw);
             AssetBundle bundle = AssetBundle.LoadFromMemory(plain);
             if (bundle == null)
                 Debug.LogError("[UmaBundleLoader] LoadFromMemory 失败（非法 UnityFS / 解密不完整 / 平台不匹配）: "
