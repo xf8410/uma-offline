@@ -19,8 +19,7 @@ jobs:
           V=2022.0.7
           curl -sL "https://github.com/SamboyCoding/Cpp2IL/releases/download/${V}/Cpp2IL-${V}-Linux" -o Cpp2IL
           chmod +x Cpp2IL
-          ls -lh Cpp2IL
-          ./Cpp2IL --version 2>&1 | head -3 || true
+          ./Cpp2IL --help 2>&1 | head -40
 
       - name: fetch il2cpp inputs
         run: |
@@ -32,32 +31,36 @@ jobs:
           cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
           gunzip -f libil2cpp.so.gz
           zcat meta.dat.gz > global-metadata.dat
-          ls -lh libil2cpp.so global-metadata.dat
-          mkdir -p game/il2cpp game/metadata
-          cp libil2cpp.so game/il2cpp/
-          cp global-metadata.dat game/metadata/
-          echo "--- 校验 ---"
-          od -A d -t x1 -N 8 global-metadata.dat
-          du -sh game
+          mkdir -p game
+          cp libil2cpp.so game/
+          cp global-metadata.dat game/
+          ls -lh game/
 
-      - name: run Cpp2IL
+      - name: run Cpp2IL (positional game dir)
         continue-on-error: true
         run: |
-          ./Cpp2IL --force-binary-path game/il2cpp/libil2cpp.so \
-                    --force-metadata-path game/metadata/global-metadata.dat \
-                    --output-as dummydll --output-root out 2>&1 | tail -80
-          echo "=== exit: $? ==="
-          ls -la out 2>/dev/null | head -20
-          du -sh out 2>/dev/null
+          echo "### attempt 1: game dir"
+          ./Cpp2IL game --output-as dummydll --output-root out 2>&1 | tail -50
+          echo "### exit=$?"
+          ls -la out 2>/dev/null | head
+
+      - name: run Cpp2IL (explicit exe-name)
+        continue-on-error: true
+        if: always()
+        run: |
+          rm -rf out
+          echo "### attempt 2: --exe-name libil2cpp"
+          ./Cpp2IL game --exe-name libil2cpp --output-as dummydll --output-root out 2>&1 | tail -50
+          echo "### exit=$?"
+          ls -la out 2>/dev/null | head
 
       - name: list results
         if: always()
         run: |
           echo "=== out 树 ==="
-          find out -maxdepth 2 -type d 2>/dev/null | head -20
-          echo "=== dll ==="
-          find out -name "*.dll" 2>/dev/null | head -10
-          find out -name "*.cs" 2>/dev/null | head -5
+          find out -maxdepth 2 2>/dev/null | head -25
+          echo "=== dll 数 ==="
+          find out -name "*.dll" 2>/dev/null | wc -l
 
       - uses: actions/upload-artifact@v4
         if: always()
