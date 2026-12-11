@@ -22,25 +22,19 @@ jobs:
           PLATFORM: Android
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 android/ci/fetch_batch.py
-      - name: demux + transcode + frames
+      - name: demux all + transcode + frames
         run: |
           set -x
-          f=$(ls out/files/movie/m/singlemode/*_00_00.usm 2>/dev/null | head -1)
-          echo "== target: $f"
-          python3 android/ci/usm_demux.py "$f" /tmp/usm
-          ls -lh /tmp/usm
-          for h in /tmp/usm/*.h264; do
-            [ -f "$h" ] || continue
-            echo "== ffprobe $h"
-            ffprobe -hide_banner -v error -show_entries stream=codec_name,width,height,nb_frames -of default=noprint_wrappers=1 "$h" || true
-            out=/tmp/frames/$(basename "$h" .h264).mp4
-            ffmpeg -hide_banner -v error -y -fflags +genpts -r 30 -i "$h" -c:v libx264 -preset veryfast -crf 20 "$out" || true
-            if [ -s "$out" ]; then
-              ffmpeg -hide_banner -v error -y -i "$out" -vf "select=eq(n\,0)" -frames:v 1 "/tmp/frames/$(basename "$h" .h264)_f0.png" || true
-              ffmpeg -hide_banner -v error -y -ss 1.5 -i "$out" -frames:v 1 "/tmp/frames/$(basename "$h" .h264)_f45.png" || true
+          for f in out/files/movie/m/singlemode/*.usm; do
+            b=$(basename "$f" .usm)
+            python3 android/ci/usm_demux.py "$f" /tmp/frames/$b.h264 || continue
+            ffmpeg -hide_banner -v error -y -fflags +genpts -r 30 -i /tmp/frames/$b.h264 \
+              -c:v libx264 -preset veryfast -crf 20 /tmp/frames/$b.mp4 || true
+            if [ -s /tmp/frames/$b.mp4 ]; then
+              ffmpeg -hide_banner -v error -y -i /tmp/frames/$b.mp4 -vf "select=eq(n\,30)" -frames:v 1 /tmp/frames/${b}_f30.png || true
             fi
           done
-          ls -lh /tmp/frames
+          ls -lh /tmp/frames | head -30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
