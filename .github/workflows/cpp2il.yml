@@ -1,0 +1,65 @@
+name: cpp2il-decompile
+on:
+  workflow_dispatch:
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: fetch Cpp2IL
+        run: |
+          set -e
+          URL=$(curl -sL https://api.github.com/repos/SamboyCoding/Cpp2IL/releases/latest \
+                | grep -oE "https://[^\"]*linux[^\"]*\.zip" | head -1)
+          echo "Cpp2IL: $URL"
+          curl -sL "$URL" -o cpp2il.zip
+          ls -lh cpp2il.zip
+          unzip -q cpp2il.zip -d cpp2il
+          find cpp2il -name "Cpp2IL*" -type f | head -5
+          chmod +x cpp2il/Cpp2IL || true
+
+      - name: fetch il2cpp inputs
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          for f in meta.dat.gz so-part00 so-part01 so-part02 so-part03; do
+            echo "  $f"
+            curl -sL "$B/$f" -o "$f"
+          done
+          ls -lh meta.dat.gz so-part*
+          cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
+          gunzip -f libil2cpp.so.gz
+          gunzip -f meta.dat.gz
+          ls -lh libil2cpp.so global-metadata.dat
+          mkdir -p game/il2cpp
+          cp libil2cpp.so game/il2cpp/
+          mkdir -p game/assets/bin/Data/Managed/Metadata
+          cp global-metadata.dat game/assets/bin/Data/Managed/Metadata/
+
+      - name: run Cpp2IL
+        run: |
+          set -e
+          BIN=$(find cpp2il -name "Cpp2IL" -type f -perm -u+x | head -1)
+          echo "using: $BIN"
+          "$BIN" --version || true
+          timeout 6000 "$BIN" --force-binary-path game/il2cpp/libil2cpp.so \
+              --force-metadata-path game/assets/bin/Data/Managed/Metadata/global-metadata.dat \
+              --output-as dummydll --output-root out 2>&1 | tail -40 || true
+          echo "=== 输出 ==="
+          find out -maxdepth 3 -type d | head -20
+          find out -name "*.dll" | head -10
+          du -sh out 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpp2il-out
+          path: out
+          retention-days: 7
