@@ -1,0 +1,38 @@
+name: mlab-disasm
+on:
+  workflow_dispatch:
+    inputs:
+      keyword:
+        description: "type/method keyword"
+        required: false
+        default: "Story"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet capstone
+      - name: fetch
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          for p in 00 01 02 03; do curl -sL $B/so-part$p -o p$p; done
+          cat p00 p01 p02 p03 > libil2cpp.so.gz && gunzip -f libil2cpp.so.gz
+          curl -sL $B/dump_cs_001.bin.gz -o d1.gz && zcat d1.gz > dump_cs_001.bin
+          curl -sL $B/dump_cs_002.bin.gz -o d2.gz && zcat d2.gz > dump_cs_002.bin
+          ls -lh libil2cpp.so dump_cs_00*.bin
+      - name: disassemble
+        run: |
+          set +e
+          KW="${{ inputs.keyword }}"
+          echo "### keyword=$KW"
+          cat dump_cs_001.bin dump_cs_002.bin > all_dump.cs
+          python3 android/ci/mlab_disasm.py libil2cpp.so all_dump.cs "$KW" 6 2>&1 | head -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mlab-disasm-out
+          path: all_dump.cs
+          retention-days: 3
+          if-no-files-found: warn
