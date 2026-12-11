@@ -136,23 +136,61 @@ public class UmaCdnClient
 
     public async Task<List<Volume>> FetchIndexAsync(string tag)
     {
+        // 先试 index.json（快、带文件明细）
         var meta = await GetAsync($"https://api.github.com/repos/{_repo}/releases/tags/{tag}");
         var metaJson = Encoding.UTF8.GetString(meta);
         string indexUrl = null;
         int at = 0;
         while ((at = metaJson.IndexOf("\"browser_download_url\"", at)) >= 0)
         {
-            int q1 = metaJson.IndexOf('"', metaJson.IndexOf(':', at) + 1) + 1;
-            int q2 = metaJson.IndexOf('"', q1);
+            int q1 = metaJson.IndexOf((char)34, metaJson.IndexOf((char)58, at) + 1) + 1;
+            int q2 = metaJson.IndexOf((char)34, q1);
             var url = metaJson.Substring(q1, q2 - q1);
             if (url.EndsWith("index.json")) { indexUrl = url; break; }
             at = q2;
         }
-        if (indexUrl == null) throw new Exception($"release {tag} 没有 index.json");
 
-        var idxBytes = await GetAsync(indexUrl);
-        var idx = JsonUtility.FromJson<Index>(Encoding.UTF8.GetString(idxBytes));
-        return new List<Volume>(idx.volumes ?? Array.Empty<Volume>());
+        if (indexUrl != null)
+        {
+            try
+            {
+                var idxBytes = await GetAsync(indexUrl);
+                var idx = JsonUtility.FromJson<Index>(Encoding.UTF8.GetString(idxBytes));
+                if (idx != null && idx.volumes != null && idx.volumes.Length > 0)
+                {
+                    Debug.Log($"[UmaCdn] {tag}: index.json 给了 {idx.volumes.Length} 卷");
+                    return new List<Volume>(idx.volumes);
+                }
+            }
+            catch (Exception e) { Debug.LogWarning($"[UmaCdn] index.json 解析失败，改列 assets: {e.Message}"); }
+        }
+
+        // 降级：直接从 release 的 assets 列表构造卷（1000 上限的 release 没有 index.json）
+        var list = new List<Volume>();
+        int page = 1;
+        while (page <= 12)
+        {
+            var pageJson = await GetAsync($"https://api.github.com/repos/{_repo}/releases/tags/{tag}/assets?per_page=100&page={page}");
+            var txt = Encoding.UTF8.GetString(pageJson);
+            int count = 0, i = 0;
+            while ((i = txt.IndexOf("\"name\"", i)) >= 0)
+            {
+                int q1 = txt.IndexOf((char)34, txt.IndexOf((char)58, i) + 1) + 1;
+                int q2 = txt.IndexOf((char)34, q1);
+                var name = txt.Substring(q1, q2 - q1);
+                if (name.EndsWith(".tar"))
+                {
+                    var logical = name.Replace("sound-", "sound-").Replace(".tar", "");
+                    list.Add(new Volume { name = name, logical = logical, category = tag, files = null, cipher = 0 });
+                    count++;
+                }
+                i = q2;
+            }
+            if (count == 0) break;
+            page++;
+        }
+        Debug.Log($"[UmaCdn] {tag}: 从 assets 列出 {list.Count} 个 tar 卷");
+        return list;
     }
 
     /// <summary>同步一个 release：只补缺失的卷，进度回调。</summary>
