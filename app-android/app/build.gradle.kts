@@ -16,9 +16,23 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // 固定签名：保证覆盖安装不丢数据
+    signingConfigs {
+        create("stable") {
+            storeFile = file("../../uma.keystore")
+            storePassword = "umaoffline"
+            keyAlias = "uma"
+            keyPassword = "umaoffline"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("stable")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
