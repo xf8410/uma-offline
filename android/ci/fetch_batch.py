@@ -27,7 +27,7 @@ CATEGORIES = [c.strip() for c in _re.split(r"[,+;]", os.environ.get("CATEGORIES"
 FILTER = os.environ.get("FILTER", "").strip()
 FILTER_RE = _re.compile(FILTER) if FILTER else None
 TAG = os.environ.get("TAG", "android-core-v1")
-VOL = int(os.environ.get("VOL_MB", "19")) * 1024 * 1024
+VOL = int(os.environ.get("VOL_MB") or "19") * 1024 * 1024
 OUT = "out"
 UA = {"User-Agent": "UnityPlayer/2022.3.62f3"}
 
