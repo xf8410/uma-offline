@@ -1,0 +1,44 @@
+name: fetch-prologue
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip install --quiet lz4 requests pycryptodome
+          mkdir -p out
+      - name: fetch prologue movies (movie lives under /Generic)
+        env:
+          CATEGORIES: movie
+          FILTER: "prologue_logo"
+          TAG: android-prologue-v1
+          PLATFORM: Android
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 android/ci/fetch_batch.py
+      - name: probe USM headers and stream info
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          echo "== downloaded files =="
+          ls -lh out/files/movie/m/singlemode/ 2>/dev/null | head -12
+          f=$(ls out/files/movie/m/singlemode/*.usm 2>/dev/null | head -1)
+          if [ -n "$f" ]; then
+            echo "== probing $f"
+            od -c -N 64 "$f"
+            ffprobe -hide_banner -v error -show_entries stream=codec_name,codec_type,width,height,r_frame_rate,duration -of default=noprint_wrappers=1 "$f" || true
+            mkdir -p /tmp/frames
+            ffmpeg -hide_banner -v error -y -i "$f" -frames:v 1 /tmp/frames/first.png || true
+            ffmpeg -hide_banner -v error -y -ss 2 -i "$f" -frames:v 1 /tmp/frames/mid.png || true
+            ls -lh /tmp/frames 2>/dev/null
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prologue-frames
+          path: /tmp/frames/
+          if-no-files-found: ignore
