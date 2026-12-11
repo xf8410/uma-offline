@@ -1,0 +1,54 @@
+name: package-unity
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: sanity-check scripts (brace balance + obvious typos)
+        run: |
+          set -e
+          for f in unity-project/Assets/Scripts/*.cs; do
+            echo "== $f"
+            python3 - "$f" <<'PY'
+          import sys, re
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          ob, cb = s.count('{'), s.count('}')
+          op, cp = s.count('('), s.count(')')
+          print(f"  braces {ob}/{cb} {'OK' if ob==cb else 'MISMATCH'}")
+          print(f"  parens {op}/{cp} {'OK' if op==cp else 'MISMATCH'}")
+          if 'namespace' not in s and 'class' not in s:
+              print("  WARN: no namespace/class")
+          PY
+          done
+      - name: verify project layout
+        run: |
+          set -e
+          test -f unity-project/ProjectSettings/ProjectVersion.txt
+          test -f unity-project/Packages/manifest.json
+          test -f unity-project/Assets/Scripts/Bootstrap.cs
+          echo "layout OK"
+          find unity-project -type f | sort
+      - name: zip project
+        run: |
+          cd unity-project
+          zip -r ../uma-unity-project.zip . -x '*.meta'
+          cd ..
+          ls -lh uma-unity-project.zip
+          sha256sum uma-unity-project.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uma-unity-project
+          path: uma-unity-project.zip
+      - name: also attach to a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view unity-project-latest >/dev/null 2>&1 || \
+            gh release create unity-project-latest --title "Unity 工程（可直接打开）" --notes "Unity 2022.3.62f3 工程骨架 + 6 个脚本，解压后用 Unity Hub 打开即可"
+          gh release upload unity-project-latest uma-unity-project.zip --clobber
