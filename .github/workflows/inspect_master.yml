@@ -1,0 +1,13 @@
+name: inspect-master
+on:
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: python3 -m pip install --quiet lz4
+      - name: inspect master.mdb
+        run: python3 android/ci/inspect_master.py
