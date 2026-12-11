@@ -97,6 +97,16 @@ jobs:
           echo "=== apk ==="
           find . -name "*.apk" | head
 
+      - name: upload gradle log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: |
+            app-android/gradle.log
+          retention-days: 3
+          if-no-files-found: warn
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
