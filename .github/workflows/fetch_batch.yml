@@ -22,6 +22,10 @@ on:
         description: "regex to keep only matching asset names, e.g. ^sound/c/"
         required: false
         default: ""
+      vol_mb:
+        description: "volume size in MiB (default 19; raise to fit under 1000-asset cap)"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -41,6 +45,7 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
           DRY_RUN: ${{ inputs.dry_run }}
           FILTER: ${{ inputs.filter }}
+          VOL_MB: ${{ inputs.vol_mb }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 android/ci/fetch_batch.py
