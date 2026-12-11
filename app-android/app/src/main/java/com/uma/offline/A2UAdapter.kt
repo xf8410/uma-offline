@@ -79,7 +79,7 @@ object A2UAdapter {
                     rotation = k.optDouble("rot", 0.0).toFloat(),
                     alpha = k.optDouble("a", 1.0).toFloat(),
                     visible = k.optBoolean("v", true),
-                    sprite = k.optString("sprite", null),
+                    sprite = if (k.has("sprite") && !k.isNull("sprite")) k.optString("sprite") else null,
                 )
             }
             Animation(
@@ -87,7 +87,7 @@ object A2UAdapter {
                 fps = o.optDouble("fps", 30.0).toFloat(),
                 totalFrames = o.optInt("frames", kfs.maxOfOrNull { it.frame } ?: 0),
                 keyframes = kfs,
-                atlasName = o.optString("atlas", null),
+                atlasName = if (o.has("atlas") && !o.isNull("atlas")) o.optString("atlas") else null,
             )
         }.onFailure { Log.w(TAG, "解析失败: ${it.message}") }.getOrNull()
     }
