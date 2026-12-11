@@ -1,0 +1,40 @@
+name: mlab
+on:
+  workflow_dispatch:
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch metadata
+        run: |
+          set -e
+          curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/meta.dat.gz -o meta.dat.gz
+          zcat meta.dat.gz > global-metadata.dat
+          ls -lh global-metadata.dat
+          od -A d -t x1 -N 16 global-metadata.dat
+      - name: parse header + methods
+        run: python3 android/ci/mlab_meta.py global-metadata.dat
+      - name: try Il2CppDumper too
+        if: always()
+        run: |
+          set +e
+          URL=$(curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest | grep -oE "https://[^\"]*linux[^\"]*" | head -1)
+          echo "dumper: $URL"
+          curl -sL "$URL" -o d.zip
+          unzip -o -q d.zip -d dumper 2>/dev/null || true
+          find dumper -name "Il2CppDumper.dll" | head -2
+          DLL=$(find dumper -name "Il2CppDumper.dll" | head -1)
+          if [ -n "$DLL" ]; then
+            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part00 -o p00
+            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part01 -o p01
+            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part02 -o p02
+            curl -sL https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/so-part03 -o p03
+            cat p00 p01 p02 p03 > libil2cpp.so.gz && gunzip -f libil2cpp.so.gz
+            ls -lh libil2cpp.so
+            dotnet "$DLL" libil2cpp.so global-metadata.dat dumpout > d.log 2>&1
+            echo "EXIT=$?"
+            tail -25 d.log
+            ls -la dumpout 2>/dev/null
+          fi
