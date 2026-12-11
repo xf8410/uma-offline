@@ -35,7 +35,7 @@ public class UmaCdnClient
     }
 
     [Serializable] public class Volume { public string name; public string logical; public string category; public string[] files; public long cipher; }
-    [Serializable] class Index { public string platform; public string[] categories; public Volume[] volumes; }
+    [Serializable] class Index { public string platform; public string[] categories; public Volume[] volumes; public bool encrypted = true; }
 
     public struct Progress
     {
@@ -150,6 +150,7 @@ public class UmaCdnClient
             at = q2;
         }
 
+        bool encrypted = true;
         if (indexUrl != null)
         {
             try
@@ -158,9 +159,12 @@ public class UmaCdnClient
                 var idx = JsonUtility.FromJson<Index>(Encoding.UTF8.GetString(idxBytes));
                 if (idx != null && idx.volumes != null && idx.volumes.Length > 0)
                 {
-                    Debug.Log($"[UmaCdn] {tag}: index.json 给了 {idx.volumes.Length} 卷");
+                    encrypted = idx.volumes[0].logical != null && idx.volumes[0].logical.Length > 0;
+                    Debug.Log($"[UmaCdn] {tag}: index.json 给了 {idx.volumes.Length} 卷，encrypted={encrypted}");
                     return new List<Volume>(idx.volumes);
                 }
+                // 旧格式（fetch_batch.py 产出）：{"files":[...]} —— 没有 volumes，改列 assets
+                Debug.Log($"[UmaCdn] {tag}: index.json 是旧格式（无 volumes），改列 assets");
             }
             catch (Exception e) { Debug.LogWarning($"[UmaCdn] index.json 解析失败，改列 assets: {e.Message}"); }
         }
@@ -180,8 +184,8 @@ public class UmaCdnClient
                 var name = txt.Substring(q1, q2 - q1);
                 if (name.EndsWith(".tar"))
                 {
-                    var logical = name.Replace("sound-", "sound-").Replace(".tar", "");
-                    list.Add(new Volume { name = name, logical = logical, category = tag, files = null, cipher = 0 });
+                    // 明文 tar（旧 fetch_batch）：logical 留空，客户端据此跳过 AES
+                    list.Add(new Volume { name = name, logical = "", category = tag, files = null, cipher = 0 });
                     count++;
                 }
                 i = q2;
@@ -231,8 +235,15 @@ public class UmaCdnClient
             bytes += blob.Length;
 
             byte[] plain;
-            try { plain = Decrypt(blob, v.logical); }
-            catch (Exception e) { Debug.LogError($"[UmaCdn] 解密失败 {v.logical}: {e.Message}"); continue; }
+            if (string.IsNullOrEmpty(v.logical))
+            {
+                plain = blob;   // 明文 tar：不加密
+            }
+            else
+            {
+                try { plain = Decrypt(blob, v.logical); }
+                catch (Exception e) { Debug.LogError($"[UmaCdn] 解密失败 {v.logical}: {e.Message}"); continue; }
+            }
 
             fileCount += ExtractTar(plain, bundleDir);
             File.WriteAllText(marker, DateTime.UtcNow.ToString("o"));
