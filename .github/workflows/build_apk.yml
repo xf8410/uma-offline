@@ -1,0 +1,42 @@
+name: build-apk
+on:
+  workflow_dispatch:
+    inputs:
+      unity_version:
+        description: Unity version
+        required: false
+        default: 2022.3.62f2
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cache Library
+        uses: actions/cache@v4
+        with:
+          path: unity-project/Library
+          key: Library-${{ inputs.unity_version }}-${{ hashFiles('unity-project/Assets/**') }}
+          restore-keys: Library-
+
+      - name: build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity-project
+          targetPlatform: Android
+          unityVersion: ${{ inputs.unity_version }}
+          buildMethod: UmaMeta.EditorTools.BuildScript.BuildAPK
+          androidExportType: androidPackage
+          allowDirtyBuild: true
+
+      - name: upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: uma-apk
+          path: build/Android
+          retention-days: 30
