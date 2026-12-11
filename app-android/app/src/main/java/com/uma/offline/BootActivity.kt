@@ -95,6 +95,7 @@ class BootActivity : AppCompatActivity() {
                         if (p.done == p.total) UmaLog.i("$tag 完成: ${p.current}")
                     }
                     File(cdn.bundleDir, ".tag_$tag").writeText("1")
+                    UmaLog.i("$tag 标记完成, 当前文件数=" + cdn.fileCount())
                     UmaLog.i("$label 结束")
                 }
                 runOnUiThread { status.text = "下载完成，启动引擎…"; bar.progress = 100 }
@@ -107,7 +108,13 @@ class BootActivity : AppCompatActivity() {
         }
     }
 
-    private fun hasTag(dir: File, tag: String) = File(dir, ".tag_$tag").exists()
+    private fun hasTag(dir: File, tag: String): Boolean {
+        // 标记 + 至少有几百个文件才算装了（防止半包被当成完整）
+        val marker = File(dir, ".tag_$tag")
+        if (!marker.exists()) return false
+        val n = dir.walkTopDown().count { it.isFile }
+        return n > 100
+    }
 
     private fun enterUnity() {
         UmaLog.i("跳转 MainActivity")
