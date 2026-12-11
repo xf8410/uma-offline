@@ -1,0 +1,42 @@
+name: probe-3dcutt
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch volumes
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/android-3dcutt-v1
+          curl -sL "$B/_3d_cutt-part0001.tar" -o v1.tar
+          curl -sL "$B/_3d_cutt-part0200.tar" -o v200.tar
+          ls -lh v1.tar v200.tar
+          mkdir -p v1 v200
+          tar -xf v1.tar -C v1
+          tar -xf v200.tar -C v200
+          echo "--- v1 ---"; find v1 -type f | head -20; find v1 -type f | wc -l
+          echo "--- v200 ---"; find v200 -type f | head -10; find v200 -type f | wc -l
+      - name: heads
+        run: |
+          for f in $(find v1 v200 -type f | head -8); do
+            echo "--- $f"
+            od -A d -t x1 -N 16 "$f"
+          done
+      - name: analyze
+        run: python3 android/ci/probe_3dcutt.py v1 v200 2>&1 | head -150
+      - name: index directory stats
+        if: always()
+        run: |
+          set +e
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-3dcutt-v1/index.json" -o idx.json
+          ls -lh idx.json
+          python3 -c "import json,collections;d=json.load(open(\"idx.json\"));fs=d.get(\"files\",[]);print(\"files\",len(fs));c2=collections.Counter();c3=collections.Counter()
+for f in fs:
+    p=f[\"path\"].split(\"/\")
+    c2[\"/\".join(p[:2])]+=1
+    if len(p)>2: c3[\"/\".join(p[:3])]+=1
+print(\"L2:\");[print(\" \",k,v) for k,v in c2.most_common(12)]
+print(\"L3:\");[print(\" \",k,v) for k,v in c3.most_common(25)]"
