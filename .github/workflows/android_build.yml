@@ -43,14 +43,24 @@ jobs:
             bash "$D2J" "$d" -o "${d%.dex}.jar" --force 2>&1 | tail -2 || true
           done
           ls -lh dexdir/*.jar 2>/dev/null || echo "(no jar)"
-      - name: extract unity classes
+      - name: extract unity classes (only com/unity3d/**)
         run: |
-          set +e
-          mkdir -p app-android/app/libs
+          set -e
+          mkdir -p app-android/app/libs unitypick
           for j in dexdir/*.jar; do
-            unzip -l "$j" 2>/dev/null | grep -q "com/unity3d/player/UnityPlayer" && echo "HIT: $j" && cp "$j" app-android/app/libs/unity-classes.jar
+            if unzip -l "$j" 2>/dev/null | grep -q "com/unity3d/player/UnityPlayer"; then
+              echo "source jar: $j"
+              rm -rf unitypick && mkdir -p unitypick
+              (cd unitypick && unzip -o -q "../../$j" "com/unity3d/*" 2>/dev/null || true)
+              echo "extracted:"
+              find unitypick -name "*.class" | wc -l
+              (cd unitypick && zip -q -r ../app-android/app/libs/unity-classes.jar com)
+              break
+            fi
           done
-          ls -lh app-android/app/libs/ 2>/dev/null
+          ls -lh app-android/app/libs/
+          echo "=== jar 内容抽样 ==="
+          unzip -l app-android/app/libs/unity-classes.jar | head -8
       - name: gradle build
         run: |
           cd app-android
