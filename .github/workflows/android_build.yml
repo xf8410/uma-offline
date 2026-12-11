@@ -28,6 +28,18 @@ jobs:
           mkdir -p app-android/app/src/main/jniLibs/arm64-v8a
           tar -xzf unitylibs.tgz -C app-android/app/src/main/jniLibs/arm64-v8a
           ls -lh app-android/app/src/main/jniLibs/arm64-v8a | head -20
+      - name: fetch bin/Data (unity boot scenes)
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/unitylibs-v1
+          curl -sL "$B/bd-part00" -o bd00
+          curl -sL "$B/bd-part01" -o bd01
+          cat bd00 bd01 > bindata.tgz
+          mkdir -p app-android/app/src/main/assets/bin/Data
+          tar -xzf bindata.tgz -C app-android/app/src/main/assets/bin/Data
+          ls app-android/app/src/main/assets/bin/Data | wc -l
+          ls -lh app-android/app/src/main/assets/bin/Data/globalgamemanagers app-android/app/src/main/assets/bin/Data/level0
+
       - name: fetch dex and convert to jar
         run: |
           set -e
