@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Minimal IL2CPP global-metadata parser (v29..v31).
+"""Self-contained IL2CPP metadata parser (v29..v31).
 
-Reads the header section table, then walks typeDefinitions/methods/images
-to print method name -> RVA mapping.  No Il2CppDumper needed.
+Parses the header table, then decodes Il2CppMethodDefinition records and
+the string heap, printing method name -> declaring type. Auto-detects the
+record stride (32 or 36 bytes) by sanity-checking nameIndex values.
 """
-import struct, sys, json
+import struct, sys
 
-# v31 header: magic, version, then N (offset,size) pairs.
-# Section order per libil2cpp Il2CppGlobalMetadataHeader (v29+):
 SECTIONS = [
     "stringLiteral", "stringLiteralData", "string", "events", "properties",
     "methods", "parameterDefaultValues", "fieldDefaultValues", "fieldAndParameterDefaultValueData",
@@ -20,58 +19,113 @@ SECTIONS = [
     "windowsRuntimeStrings", "exportedTypeDefinitions",
 ]
 
+MAGIC = 0xFAB11BAF
+
 
 def parse_header(d):
     magic, version = struct.unpack_from("<II", d, 0)
-    if magic != 0xFAB11BAF:
+    if magic != MAGIC:
         raise SystemExit(f"bad magic {magic:#x}")
-    table = {}
+    t = {}
     off = 8
     for name in SECTIONS:
         o, s = struct.unpack_from("<ii", d, off)
-        table[name] = (o, s)
+        t[name] = (o, s)
         off += 8
-    return version, table
+    return version, t
 
 
-def read_str(d, base, off):
+def cstr(d, base, off, limit):
+    if off < 0 or off >= limit:
+        return None
     p = base + off
-    e = d.index(b"\0", p)
+    try:
+        e = d.index(b"\0", p)
+    except ValueError:
+        return None
+    if e - p > 512:
+        return None
     return d[p:e].decode("utf-8", "replace")
+
+
+def probe_stride(d, t):
+    """Try 32 and 36-byte strides; pick the one whose nameIndex values are sane."""
+    m_off, m_size = t["methods"]
+    s_off, s_size = t["string"]
+    for stride in (32, 36):
+        n = m_size // stride
+        hits = 0
+        checked = 0
+        for i in range(0, min(n, 400)):
+            base = m_off + i * stride
+            name_i = struct.unpack_from("<i", d, base)[0]
+            checked += 1
+            if cstr(d, s_off, name_i, s_size) is not None:
+                hits += 1
+        ratio = hits / max(1, checked)
+        print(f"  stride={stride}: sane nameIndex {hits}/{checked} ({ratio*100:.1f}%)")
+        if ratio > 0.95:
+            return stride
+    return None
 
 
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else "global-metadata.dat"
     d = open(path, "rb").read()
     version, t = parse_header(d)
-    print(f"version={version}  size={len(d)}")
-    for k in ("string", "methods", "typeDefinitions", "images", "assemblies", "fields", "parameters"):
+    print(f"metadata version={version} size={len(d)}")
+    for k in ("string", "methods", "typeDefinitions", "images", "fields", "parameters"):
         o, s = t[k]
-        print(f"  {k:22s} off={o:>10} size={s:>10}  ({s and 'ok' or 'empty'})")
+        print(f"  {k:18s} off={o:>10} size={s:>10}")
 
-    # methods: Il2CppMethodDefinition { nameIndex(i32), declaringType(i32), returnType(i32),
-    #            parameterStart(i32), genericContainerIndex(i32), token(u32),
-    #            flags(u16), iflags(u16), slot(u16), parameterCount(u16) }  = 32 bytes
+    s_off, s_size = t["string"]
+    print("\n[string heap sample]")
+    for i in range(6):
+        v = cstr(d, s_off, i * 16, s_size)
+        print(f"  +{i*16}: {v!r}")
+
+    print("\n[probe stride]")
+    stride = probe_stride(d, t)
+    if stride is None:
+        raise SystemExit("could not determine method record stride")
+    print(f"  chosen stride={stride}")
+
     m_off, m_size = t["methods"]
-    s_off, _ = t["string"]
-    n_methods = m_size // 32
-    print(f"\nmethods: {n_methods}")
-    rows = []
-    for i in range(min(n_methods, 5)):
-        base = m_off + i * 32
-        name_i, decl, ret, pstart, gci, token, flags, iflags, slot, pcount = struct.unpack_from("<iiiiiIHHHH", d, base)
-        rows.append((i, read_str(d, s_off, name_i), decl, token))
-    for i, nm, decl, tok in rows:
-        print(f"  [{i}] {nm}  decl={decl}  token={tok:#x}")
+    n_methods = m_size // stride
+    print(f"\n[methods] total={n_methods}")
 
-    # typeDefinitions: Il2CppTypeDefinition = 4+4*4+... ; we only need nameIndex + methodStart
+    rows = []
+    for i in range(n_methods):
+        base = m_off + i * stride
+        name_i, decl, ret = struct.unpack_from("<iii", d, base)
+        nm = cstr(d, s_off, name_i, s_size)
+        if nm and nm not in ("", "<Module>"):
+            rows.append((i, nm, decl, ret))
+
+    print(f"  readable names: {len(rows)}")
+    print("\n[first 20]")
+    for i, nm, decl, ret in rows[:20]:
+        print(f"  [{i:>6}] {nm:<46} decl={decl:>6} ret={ret:>6}")
+
+    # story 相关
+    print("\n[story / scenario related]")
+    hits = [r for r in rows if any(k in r[1].lower() for k in ("story", "scenario"))]
+    print(f"  hits={len(hits)}")
+    for i, nm, decl, ret in hits[:40]:
+        print(f"  [{i:>6}] {nm}")
+
+    # types
     t_off, t_size = t["typeDefinitions"]
-    n_types = t_size // 88  # v29+ TypeDefinition is 88 bytes
-    print(f"\ntypeDefinitions: {n_types}")
-    for i in range(min(n_types, 3)):
-        base = t_off + i * 88
-        name_i, ns_i, byval, decl, parent, elem, gci = struct.unpack_from("<iiiiiii", d, base)
-        print(f"  [{i}] {read_str(d, s_off, name_i)}::{read_str(d, s_off, ns_i)}")
+    for stride_t in (88, 100, 112):
+        if t_size % stride_t == 0:
+            print(f"\n[typeDefinitions] size={t_size} divisible by {stride_t} -> {t_size//stride_t} types")
+            break
+
+    # 导出方法名清单
+    with open("methods.txt", "w", encoding="utf-8") as f:
+        for i, nm, decl, ret in rows:
+            f.write(f"{i}\t{nm}\t{decl}\t{ret}\n")
+    print(f"\nwrote methods.txt ({len(rows)} lines)")
 
 
 if __name__ == "__main__":
