@@ -174,6 +174,10 @@ def main():
             r['category'] = name
             assets.append(r)
         print(f"  {name:<20} {len(rows):>6} entries", flush=True)
+    if FILTER_RE is not None:
+        _before = len(assets)
+        assets = [a for a in assets if FILTER_RE.search(a["name"])]
+        print(f"FILTER {FILTER!r}: {_before} -> {len(assets)} entries", flush=True)
     big = sorted(assets, key=lambda x: -x["size"])[:10]
     print("largest files:", [(a["name"][-40:], round(a["size"]/1048576,2)) for a in big], flush=True)
     over = [a for a in assets if a["size"] > VOL]
