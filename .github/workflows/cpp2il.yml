@@ -2,24 +2,66 @@ name: cpp2il-decompile
 on:
   workflow_dispatch:
 jobs:
-  probe:
+  decompile:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - name: fetch Cpp2IL
         run: |
           V=2022.0.7
           curl -sL "https://github.com/SamboyCoding/Cpp2IL/releases/download/${V}/Cpp2IL-${V}-Linux" -o Cpp2IL
           chmod +x Cpp2IL
-          echo "=== FULL HELP ==="
-          ./Cpp2IL --help 2>&1 | tee help.txt
-          echo "=== 是否有 force-metadata-path ==="
-          grep -c "force-metadata-path" help.txt || echo 0
-          echo "=== 是否有 output-as ==="
-          grep -c "output-as" help.txt || echo 0
-          echo "=== 是否有 game-path ==="
-          grep -c "game-path" help.txt || echo 0
+
+      - name: fetch inputs
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          for f in meta.dat.gz so-part00 so-part01 so-part02 so-part03; do
+            curl -sL "$B/$f" -o "$f"
+          done
+          cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
+          gunzip -f libil2cpp.so.gz
+          zcat meta.dat.gz > global-metadata.dat
+          mkdir -p game
+          cp libil2cpp.so game/
+          cp global-metadata.dat game/
+          ls -lh game/
+
+      - name: run (minimal flags)
+        continue-on-error: true
+        run: |
+          echo "### run A: only game-path"
+          ./Cpp2IL --game-path game --output-root outA 2>&1 | tail -40
+          echo "### A exit=$?"
+          ls outA 2>/dev/null | head
+
+      - name: run (with force paths)
+        continue-on-error: true
+        run: |
+          echo "### run B: force-binary + force-metadata"
+          ./Cpp2IL --game-path game \
+            --force-binary-path game/libil2cpp.so \
+            --force-metadata-path game/global-metadata.dat \
+            --output-root outB 2>&1 | tail -50
+          echo "### B exit=$?"
+          ls outB 2>/dev/null | head
+
+      - name: results
+        if: always()
+        run: |
+          for d in outA outB; do
+            echo "=== $d ==="
+            find $d -maxdepth 2 2>/dev/null | head -10
+            echo "dll: $(find $d -name "*.dll" 2>/dev/null | wc -l)"
+            du -sh $d 2>/dev/null
+          done
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: cpp2il-help
-          path: help.txt
+          name: cpp2il-out
+          path: |
+            outA
+            outB
+          retention-days: 7
+          if-no-files-found: warn
