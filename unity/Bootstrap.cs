@@ -270,19 +270,16 @@ namespace UmaMeta
                 "大厅（占位）\n下一步：加载 MyPageHomeTopUI + 角色", 40,
                 Color.white, TextAnchor.MiddleCenter);
 
-            // 尝试用已下载的资源加载 index.json
-            var idx = Path.Combine(_cdn.BundleRoot, "..", "index.json");
-            var alt = Path.Combine(Application.persistentDataPath, "uma", "index.json");
-            string indexPath = File.Exists(idx) ? idx : (File.Exists(alt) ? alt : null);
-            if (indexPath != null)
+            // 资源已解包到本地：直接扫描目录建索引，并自动挂大厅控制器
+            try
             {
-                try
-                {
-                    int n = Assets.UmaAssetResolver.Load(indexPath);
-                    txt.text = "大厅（占位）\nindex.json 载入 " + n + " 条资源\n下一步：加载角色";
-                }
-                catch (Exception e) { txt.text = "大厅（占位）\nindex 载入失败: " + e.Message; }
+                UmaMeta.Assets.UmaBundleLoader.BundleRoot = _cdn.BundleRoot;
+                int n = UmaMeta.Assets.UmaAssetResolver.LoadFromDirectory(_cdn.BundleRoot);
+                txt.text = "大厅\n本地资源 " + n + " 个文件";
+                var lobby = new GameObject("LobbyController");
+                lobby.AddComponent<LobbyController>();
             }
+            catch (Exception e) { txt.text = "大厅\n索引失败: " + e.Message; }
 
             t0 = Time.time;
             while (Time.time - t0 < 0.4f)
