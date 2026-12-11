@@ -6,15 +6,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: disassemble Footer.Create slice
+      - name: disassemble Footer.Create + ButtonLayoutTable.ctor
         run: |
           pip install capstone -q
           cat > /tmp/dis.py <<'PYEOF'
           from capstone import Cs, CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN
           data = open('footer_create.bin','rb').read()
           md = Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
-          base = 0x70c9cf46bc
-          for i in md.disasm(data, base):
+          base = 0xa2bf6bc
+          print("=== Footer.Create (0xa2bf6bc..0xa2c0290) ===")
+          for i in md.disasm(data[0:0xBD4], base):
+              print(f"{i.address:#x}: {i.mnemonic:8s} {i.op_str}")
+          print("=== ButtonLayoutTable..ctor (0xa2c2f24) ===")
+          for i in md.disasm(data[0x3868:0x3868+0x120], 0xa2c2f24):
               print(f"{i.address:#x}: {i.mnemonic:8s} {i.op_str}")
           PYEOF
-          python3 /tmp/dis.py | head -900
+          python3 /tmp/dis.py
