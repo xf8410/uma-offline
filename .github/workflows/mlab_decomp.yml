@@ -1,0 +1,43 @@
+name: mlab-decomp
+on:
+  workflow_dispatch:
+    inputs:
+      keyword:
+        required: false
+        default: StoryChoiceAction
+      limit:
+        required: false
+        default: "4"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet capstone
+      - name: fetch
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          for p in 00 01 02 03; do curl -sL $B/so-part$p -o p$p; done
+          cat p00 p01 p02 p03 > libil2cpp.so.gz && gunzip -f libil2cpp.so.gz
+          curl -sL $B/dump_cs_001.bin.gz -o d1.gz && zcat d1.gz > d1.cs
+          curl -sL $B/dump_cs_002.bin.gz -o d2.gz && zcat d2.gz > d2.cs
+          cat d1.cs d2.cs > all_dump.cs
+          ls -lh libil2cpp.so all_dump.cs
+      - name: decompile
+        env:
+          KW: ${{ inputs.keyword }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          python3 android/ci/mlab_decomp.py libil2cpp.so all_dump.cs "$KW" "$LIMIT" 34 2>&1 | head -400
+      - name: export rva table
+        if: always()
+        run: python3 android/ci/mlab_export.py all_dump.cs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mlab-decomp-out
+          path: rva_table.txt
+          retention-days: 5
+          if-no-files-found: warn
