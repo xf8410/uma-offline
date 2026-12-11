@@ -1,0 +1,43 @@
+name: cdn-prep
+on:
+  workflow_dispatch:
+    inputs:
+      categories:
+        description: "comma/+ separated categories"
+        required: true
+        default: "shader"
+      filter:
+        description: "regex on asset name"
+        required: false
+        default: ""
+      tag:
+        description: "release tag"
+        required: true
+        default: "cdn-test-v1"
+      platform:
+        description: "Android / iOS / Windows"
+        required: true
+        default: "Android"
+permissions:
+  contents: write
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          python3 -m pip install --quiet lz4 requests pycryptodome
+          df -h /home/runner | tail -1
+      - name: strip xor + aes + pack + upload
+        env:
+          CATEGORIES: ${{ inputs.categories }}
+          FILTER: ${{ inputs.filter }}
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform }}
+          SECRET: uma-local-cdn-default
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 android/ci/fetch_cdn_prep.py
+          df -h /home/runner | tail -1
