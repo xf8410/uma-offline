@@ -223,7 +223,7 @@ class CdnBridge(
             val plain = File(tagDir, "$name.plain")
             try {
                 val url = "https://github.com/$repo/releases/download/$tag/$name"
-                downloadTo(url) { soFar ->
+                downloadTo(url, raw) { soFar ->
                     onProgress(Progress(done, volumes.size, totalBytes + soFar, name))
                 }
                 totalBytes += raw.length()
