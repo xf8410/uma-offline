@@ -7,33 +7,64 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * 自研宿主：不依赖官方 APK 的 Java 层。
+ * 自研宿主：把官方 UnityPlayer 挂到我们自己的 Activity 上。
  *
- * 通过反射调用 com.unity3d.player.UnityPlayer（来自 jniLibs 里的 libunity.so
- * 与 classes.jar 中的官方 Java 封装），完成 Unity 的初始化、生命周期、
- * 输入事件转发。
- *
- * 若 libunity 的 Java 封装未随包提供，会退化为 UnityHostFallback，
- * 由它用纯 JNI 方式启动（见 UnityHost.kt）。
+ * 屏幕上会一直叠加一个半透明日志面板，黑屏时能看清卡在哪一步。
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var host: UnityHost
     private lateinit var container: FrameLayout
+    private lateinit var overlay: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UmaLog.init(this)
+        UmaLog.setListener { line -> runOnUiThread { appendOverlay(line) } }
+        UmaLog.i("MainActivity.onCreate 开始")
+
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterFullscreen()
 
         container = FrameLayout(this)
-        setContentView(container)
+        overlay = TextView(this).apply {
+            setTextColor(0xFF00FF88.toInt())
+            textSize = 9f
+            setBackgroundColor(0xAA000000.toInt())
+            setPadding(12, 12, 12, 12)
+            maxLines = 18
+        }
 
-        host = UnityHost.create(this, container)
-        host.onCreate(savedInstanceState)
+        val root = FrameLayout(this)
+        root.addView(container, FrameLayout.LayoutParams(-1, -1))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.TOP))
+        setContentView(root)
+
+        UmaLog.i("准备创建 UnityHost")
+        host = try {
+            UnityHost.create(this, container)
+        } catch (t: Throwable) {
+            UmaLog.e("UnityHost.create 抛异常", t)
+            null!!
+        }
+        UmaLog.i("UnityHost 创建完成 -> ${host.javaClass.simpleName}")
+
+        try {
+            host.onCreate(savedInstanceState)
+            UmaLog.i("host.onCreate 返回")
+        } catch (t: Throwable) {
+            UmaLog.e("host.onCreate 抛异常", t)
+        }
+    }
+
+    private fun appendOverlay(line: String) {
+        val cur = overlay.text?.toString() ?: ""
+        val lines = (cur + "\n" + line).lines()
+        overlay.text = lines.takeLast(18).joinToString("\n")
     }
 
     private fun enterFullscreen() {
@@ -49,27 +80,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); host.onResume() }
-    override fun onPause() { host.onPause(); super.onPause() }
-    override fun onDestroy() { host.onDestroy(); super.onDestroy() }
+    override fun onResume() { super.onResume(); runCatching { host.onResume() } }
+    override fun onPause() { runCatching { host.onPause() }; super.onPause() }
+    override fun onDestroy() { runCatching { host.onDestroy() }; super.onDestroy() }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        host.onConfigurationChanged(newConfig)
+        runCatching { host.onConfigurationChanged(newConfig) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) enterFullscreen()
-        host.onWindowFocusChanged(hasFocus)
+        runCatching { host.onWindowFocusChanged(hasFocus) }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean =
-        host.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
+        runCatching { host.onKeyDown(keyCode, event) }.getOrDefault(false) || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
-        host.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event)
+        runCatching { host.onKeyUp(keyCode, event) }.getOrDefault(false) || super.onKeyUp(keyCode, event)
 
     override fun onTouchEvent(event: MotionEvent?): Boolean =
-        host.onTouch(event) || super.onTouchEvent(event)
+        runCatching { host.onTouch(event) }.getOrDefault(false) || super.onTouchEvent(event)
 }
