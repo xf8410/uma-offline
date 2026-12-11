@@ -48,15 +48,24 @@ def lz4_frame(data):
     return bytes(out)
 
 
+_local = threading.local()
+def _sess():
+    if not hasattr(_local, "s"):
+        import requests
+        _local.s = requests.Session()
+        _local.s.headers.update(UA)
+    return _local.s
+
+
 def get(url, retries=4, timeout=120):
     for a in range(retries):
         try:
-            req = urllib.request.Request(url, headers=UA)
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
-        except Exception as e:
+            r = _sess().get(url, timeout=timeout)
+            r.raise_for_status()
+            return r.content
+        except Exception:
             if a == retries - 1: raise
-            time.sleep(1.5 * (a + 1))
+            time.sleep(1.0 * (a + 1))
 
 
 def get_manifest(h):
