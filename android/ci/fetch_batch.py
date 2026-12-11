@@ -18,7 +18,8 @@ ASSET_BASE = {
 }
 ROOT_HASH = "ZQFWDCIVBSFX3CQRW6QLC2SY7BCYN6N5"
 PLATFORM = os.environ.get("PLATFORM", "Android")
-CATEGORIES = [c.strip() for c in os.environ.get("CATEGORIES", "").split(",") if c.strip()]
+import re as _re
+CATEGORIES = [c.strip() for c in _re.split(r"[,+;]", os.environ.get("CATEGORIES", "")) if c.strip()]
 TAG = os.environ.get("TAG", "android-core-v1")
 VOL = int(os.environ.get("VOL_MB", "19")) * 1024 * 1024
 OUT = "out"
