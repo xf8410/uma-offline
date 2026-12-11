@@ -2,8 +2,8 @@ package com.uma.offline
 
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -11,15 +11,13 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * 首启引导：
- *  1. 检查本地 bundle 是否齐全
- *  2. 不齐则从伪装 CDN 拉取（CdnBridge）
- *  3. 完成后跳 MainActivity 进 Unity
+ * 首启引导：检查资源 → 缺则从伪装 CDN 下载 → 进 Unity。
+ *
+ * 屏幕上一直显示日志，出问题能看到卡在哪。
  */
 class BootActivity : AppCompatActivity() {
 
     companion object {
-        private const val TAG = "UmaBoot"
         private val REQUIRED = listOf(
             "android-ui-v1",
             "android-chara-v1",
@@ -28,67 +26,91 @@ class BootActivity : AppCompatActivity() {
     }
 
     private lateinit var status: TextView
+    private lateinit var logView: TextView
     private lateinit var bar: ProgressBar
+    private val logLines = ArrayDeque<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UmaLog.init(this)
+        UmaLog.i("BootActivity.onCreate")
 
         val root = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+            setPadding(32, 64, 32, 32)
+            setBackgroundColor(0xFF101418.toInt())
         }
         status = TextView(this).apply {
             text = "检查资源…"
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 16f
+            textSize = 15f
         }
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = 0
+            max = 100; progress = 0
         }
+        logView = TextView(this).apply {
+            setTextColor(0xFF00FF88.toInt())
+            textSize = 9f
+            setPadding(0, 24, 0, 0)
+        }
+        val scroll = ScrollView(this).apply { addView(logView) }
+
         root.addView(status)
         root.addView(bar)
+        root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+
+        UmaLog.setListener { line ->
+            runOnUiThread {
+                synchronized(logLines) {
+                    logLines.addLast(line)
+                    while (logLines.size > 60) logLines.removeFirst()
+                    logView.text = logLines.joinToString("\n")
+                    scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+                }
+            }
+        }
 
         val cdn = CdnBridge(this)
         lifecycleScope.launch {
-            val missing = REQUIRED.filter { !hasBundles(cdn.bundleDir, it) }
-            if (missing.isEmpty()) {
-                Log.i(TAG, "资源齐全，直接进 Unity")
-                enterUnity()
-                return@launch
-            }
-
-            status.text = "开始下载 ${missing.size} 个资源包…"
-            var idx = 0
-            for (tag in missing) {
-                idx++
-                val label = "[$idx/${missing.size}] $tag"
-                cdn.sync(tag) { p ->
-                    runOnUiThread {
-                        status.text = "$label ${p.done}/${p.total}  ${p.bytes / 1048576}MiB"
-                        bar.progress = if (p.total > 0) p.done * 100 / p.total else 0
-                    }
+            try {
+                val missing = REQUIRED.filter { !hasTag(cdn.bundleDir, it) }
+                UmaLog.i("需要下载的包: ${missing.joinToString()}")
+                if (missing.isEmpty()) {
+                    UmaLog.i("资源已齐全，直接进 Unity")
+                    enterUnity()
+                    return@launch
                 }
+
+                var idx = 0
+                for (tag in missing) {
+                    idx++
+                    val label = "[$idx/${missing.size}] $tag"
+                    UmaLog.i("开始 $label")
+                    cdn.sync(tag) { p ->
+                        runOnUiThread {
+                            status.text = "$label ${p.done}/${p.total}  ${p.bytes / 1048576} MiB"
+                            bar.progress = if (p.total > 0) p.done * 100 / p.total else 0
+                        }
+                        if (p.done == p.total) UmaLog.i("$tag 完成: ${p.current}")
+                    }
+                    File(cdn.bundleDir, ".tag_$tag").writeText("1")
+                    UmaLog.i("$label 结束")
+                }
+                runOnUiThread { status.text = "下载完成，启动引擎…"; bar.progress = 100 }
+                UmaLog.i("全部包下载完成")
+                enterUnity()
+            } catch (t: Throwable) {
+                UmaLog.e("下载流程异常", t)
+                runOnUiThread { status.text = "下载失败: ${t.message}" }
             }
-            runOnUiThread {
-                status.text = "下载完成，启动引擎…"
-                bar.progress = 100
-            }
-            enterUnity()
         }
     }
 
-    private fun hasBundles(dir: File, tag: String): Boolean {
-        // 简化判断：bundle 目录里有对应分类的任意文件
-        val marker = File(dir, ".tag_$tag")
-        if (marker.exists()) return true
-        val any = dir.listFiles()?.isNotEmpty() == true
-        return any
-    }
+    private fun hasTag(dir: File, tag: String) = File(dir, ".tag_$tag").exists()
 
     private fun enterUnity() {
+        UmaLog.i("跳转 MainActivity")
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
