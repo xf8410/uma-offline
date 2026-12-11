@@ -2,66 +2,24 @@ name: cpp2il-decompile
 on:
   workflow_dispatch:
 jobs:
-  decompile:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - name: setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-
       - name: fetch Cpp2IL
         run: |
-          set -e
           V=2022.0.7
           curl -sL "https://github.com/SamboyCoding/Cpp2IL/releases/download/${V}/Cpp2IL-${V}-Linux" -o Cpp2IL
           chmod +x Cpp2IL
-          echo "=== output-as 选项 ==="
-          ./Cpp2IL --help 2>&1 | grep -A3 "output-as" | head -10
-
-      - name: fetch il2cpp inputs
-        run: |
-          set -e
-          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
-          for f in meta.dat.gz so-part00 so-part01 so-part02 so-part03; do
-            curl -sL "$B/$f" -o "$f"
-          done
-          cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
-          gunzip -f libil2cpp.so.gz
-          zcat meta.dat.gz > global-metadata.dat
-          mkdir -p game/assets/bin/Data/Managed/Metadata
-          cp libil2cpp.so game/
-          cp global-metadata.dat game/assets/bin/Data/Managed/Metadata/
-          ls -lh game/ game/assets/bin/Data/Managed/Metadata/
-
-      - name: run Cpp2IL (full args)
-        run: |
-          ./Cpp2IL \
-            --game-path game \
-            --force-binary-path game/libil2cpp.so \
-            --force-metadata-path game/assets/bin/Data/Managed/Metadata/global-metadata.dat \
-            --output-as dummydll \
-            --output-root out \
-            --parallel 2>&1 | tail -60
-          echo "=== exit: $? ==="
-
-      - name: list results
-        if: always()
-        run: |
-          echo "=== out 树 ==="
-          find out -maxdepth 2 2>/dev/null | head -25
-          echo "=== dll 数 ==="
-          find out -name "*.dll" 2>/dev/null | wc -l
-          find out -name "*.dll" 2>/dev/null | head -8
-          du -sh out 2>/dev/null
-
+          echo "=== FULL HELP ==="
+          ./Cpp2IL --help 2>&1 | tee help.txt
+          echo "=== 是否有 force-metadata-path ==="
+          grep -c "force-metadata-path" help.txt || echo 0
+          echo "=== 是否有 output-as ==="
+          grep -c "output-as" help.txt || echo 0
+          echo "=== 是否有 game-path ==="
+          grep -c "game-path" help.txt || echo 0
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: cpp2il-out
-          path: out
-          retention-days: 7
-          if-no-files-found: warn
+          name: cpp2il-help
+          path: help.txt
