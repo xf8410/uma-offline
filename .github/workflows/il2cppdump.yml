@@ -1,0 +1,55 @@
+name: il2cppdump
+on:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: setup dotnet
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: fetch Il2CppDumper
+        run: |
+          set -e
+          URL=$(curl -s https://api.github.com/repos/Perfare/Il2CppDumper/releases/latest | grep -oE "https://[^\"]*linux[^\"]*" | head -1)
+          echo "URL=$URL"
+          curl -sL "$URL" -o d.zip
+          ls -lh d.zip
+          unzip -o -q d.zip -d dumper || (mkdir -p dumper && cp d.zip dumper/ && cd dumper && unzip -o -q d.zip)
+          chmod -R +x dumper 2>/dev/null || true
+          find dumper -maxdepth 2 -type f | head -20
+
+      - name: fetch inputs
+        run: |
+          set -e
+          B=https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1
+          for f in meta.dat.gz so-part00 so-part01 so-part02 so-part03; do curl -sL "$B/$f" -o "$f"; done
+          cat so-part00 so-part01 so-part02 so-part03 > libil2cpp.so.gz
+          gunzip -f libil2cpp.so.gz
+          zcat meta.dat.gz > global-metadata.dat
+          ls -lh libil2cpp.so global-metadata.dat
+
+      - name: run dumper
+        run: |
+          set +e
+          DLL=$(find dumper -name "Il2CppDumper.dll" | head -1)
+          echo "using $DLL"
+          dotnet "$DLL" libil2cpp.so global-metadata.dat out_dump > dump.log 2>&1
+          echo "=== EXIT: $? ==="
+          tail -40 dump.log
+          echo "=== 产物 ==="
+          ls -la out_dump 2>/dev/null
+          find out_dump -type f 2>/dev/null | head -10
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: il2cpp-dump
+          path: |
+            out_dump
+            dump.log
+          retention-days: 7
+          if-no-files-found: warn
