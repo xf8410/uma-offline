@@ -184,6 +184,23 @@ def main():
     if over:
         print(f"WARN {len(over)} files exceed volume size {VOL//1048576}MiB", flush=True)
         for a in over[:10]: print("   ", a["name"], round(a["size"]/1048576,2), "MiB", flush=True)
+    if os.environ.get("DRY_RUN") == "1":
+        _tot = sum(a["size"] for a in assets) / 1048576
+        print("DRY_RUN: %d entries, %.1f MiB" % (len(assets), _tot), flush=True)
+        from collections import Counter as _C
+        pref = _C()
+        for a in assets:
+            parts = a["name"].split("/")
+            key = "/".join(parts[:2]) if len(parts) > 1 else parts[0]
+            pref[key] += 1
+        sizes = {}
+        for a in assets:
+            parts = a["name"].split("/")
+            key = "/".join(parts[:2]) if len(parts) > 1 else parts[0]
+            sizes[key] = sizes.get(key, 0) + a["size"]
+        for k, v in sorted(pref.items(), key=lambda x: -x[1])[:40]:
+            print("  %-40s %6d files %9.1f MiB" % (k, v, sizes.get(k, 0)/1048576), flush=True)
+        return
     total = sum(a['size'] for a in assets)
     print(f"TOTAL {len(assets)} files {total/1048576:.1f} MiB", flush=True)
 
