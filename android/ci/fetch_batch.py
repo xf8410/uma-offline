@@ -18,6 +18,8 @@ ASSET_BASE = {
     "Windows": "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Windows/assetbundles",
 }
 ROOT_HASH = "ZQFWDCIVBSFX3CQRW6QLC2SY7BCYN6N5"
+# 不是所有资源都在 <Platform>/assetbundles 下：movie（以及其他部分分类）在 Generic 下。
+GENERIC_BASE = "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Generic"
 PLATFORM = os.environ.get("PLATFORM", "Android")
 import re as _re
 CATEGORIES = [c.strip() for c in _re.split(r"[,+;]", os.environ.get("CATEGORIES", "")) if c.strip()]
@@ -184,10 +186,15 @@ def main():
 
     def dl(a):
         url = f"{base}/{a['hash'][:2]}/{a['hash']}"
+        # movie 等分类不在 <Platform>/assetbundles 下，404 时改从 Generic 取
+        alt_url = f"{GENERIC_BASE}/{a['hash'][:2]}/{a['hash']}"
         p = os.path.join(OUT, "files", a['name'])
         os.makedirs(os.path.dirname(p), exist_ok=True)
         try:
-            data = get(url)
+            try:
+                data = get(url)
+            except Exception:
+                data = get(alt_url)
             if len(data) != a['size']:
                 raise ValueError(f"size {len(data)} != {a['size']}")
             with open(p, 'wb') as f:
