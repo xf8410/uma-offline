@@ -20,55 +20,36 @@ jobs:
           mkdir -p game/lib/arm64-v8a game/assets/bin/Data/Managed/Metadata
           cp libil2cpp.so game/lib/arm64-v8a/
           cp global-metadata.dat game/assets/bin/Data/Managed/Metadata/
-          find game -type f
+          echo PWD=$(pwd)
+          ls -R game | head -20
 
-      - name: try --exe-name libil2cpp
+      - name: attempt matrix
         run: |
           set +e
-          ./Cpp2IL --game-path game --exe-name libil2cpp --output-root outA > a.txt 2> ae.txt
-          echo "=== A EXIT: $? ==="
-          cat a.txt
-          echo "--- err ---"
-          cat ae.txt
-          find outA -name "*.dll" | head -3
+          W=$(pwd)
+          run() {
+            label=$1; shift
+            echo "########## $label"
+            $@ > o.txt 2>&1
+            rc=$?
+            echo "EXIT=$rc"
+            tail -12 o.txt
+            echo "dll=$(find out -name "*.dll" 2>/dev/null | wc -l)"
+            rm -rf out
+          }
 
-      - name: try --exe-name with .so suffix
-        if: always()
-        run: |
-          set +e
-          ./Cpp2IL --game-path game --exe-name libil2cpp.so --output-root outB > b.txt 2> be.txt
-          echo "=== B EXIT: $? ==="
-          cat b.txt
-          find outB -name "*.dll" | head -3
+          run D "$W/Cpp2IL --game-path $W/game --force-binary-path $W/game/lib/arm64-v8a/libil2cpp.so --force-metadata-path $W/game/assets/bin/Data/Managed/Metadata/global-metadata.dat --output-root out"
 
-      - name: try GameAssembly.dll trick
-        if: always()
-        run: |
-          set +e
-          mkdir -p g2
-          cp libil2cpp.so g2/GameAssembly.dll
-          cp global-metadata.dat g2/global-metadata.dat
-          ./Cpp2IL --game-path g2 --exe-name libil2cpp --output-root outC > c.txt 2> ce.txt
-          echo "=== C EXIT: $? ==="
-          cat c.txt
-          find outC -name "*.dll" | head -3
+          run E "$W/Cpp2IL --game-path $W/game/lib/arm64-v8a --exe-name libil2cpp --output-root out"
 
-      - name: summary
-        if: always()
-        run: |
-          echo "=== A/B/C dll 数 ==="
-          for d in outA outB outC; do echo -n "$d: "; find $d -name "*.dll" 2>/dev/null | wc -l; done
+          run F "$W/Cpp2IL --game-path $W/game --exe-name libil2cpp.so --output-root out"
+
+          run G "$W/Cpp2IL --game-path $W/game --exe-name libil2cpp --output-root out --force-unity-version 2022.3.20f1"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cpp2il-out
-          path: |
-            outA
-            outB
-            outC
-            a.txt
-            b.txt
-            c.txt
+          path: out
           retention-days: 7
           if-no-files-found: warn
