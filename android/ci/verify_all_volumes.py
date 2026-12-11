@@ -87,11 +87,11 @@ JOBS = [
     ("android-sound-v1", "sound-part0001.tar"),
     ("android-sound-sj-v1", "sound-part0001.tar"),
     ("android-chara-v1", "chara-part0001.tar"),
-    ("android-misc-v1", "misc-part0001.tar"),
-    ("android-card-v1", "card-part0001.tar"),
+    ("android-misc-v1", "bg-part0001.tar"),
+    ("android-card-v1", "story-part0001.tar"),
     ("android-movie-v1", "movie-part0001.tar"),
-    ("android-ui-v1", "ui-part0001.tar"),
-    ("android-prologue-v1", "prologue-part0001.tar"),
+    ("android-ui-v1", "atlas-part0001.tar"),
+    ("android-prologue-v1", "movie-part0001.tar"),
 ]
 
 def main():
