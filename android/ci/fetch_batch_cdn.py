@@ -8,6 +8,7 @@ Env:
   SECRET      shared obfuscation key (client must use the same)
   VOL_MB      volume size (default 19)
 """
+import threading
 import os, sys, json, hashlib, hmac, base64, tarfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re as _re
