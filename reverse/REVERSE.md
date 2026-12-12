@@ -658,3 +658,144 @@ public sealed class SingleMode12OnsenEffect {
 
 `type >= 100` = 立即生效类。支援卡固有的 `101~122` 落在同一区间，
 但**不能直接套用**（不同系统）。
+
+## 13. 支援卡固有：最终定论（源码级）
+
+### 13.1 客户端确实不读固有数值（三重证据）
+
+**证据 1：反编译源码（`umamusume/Gallop/MasterSupportCardUniqueEffect.cs`）**
+
+```csharp
+public object Get(int id) {
+    object obj8 = this._db.GetSelectQuery_SupportCardUniqueEffect();
+    ...
+    object obj13 = ...;                                 // new SupportCardUniqueEffect
+    ((int*)((byte*)obj13 + 0x10))[0] = id;              // 字段 0x10 = Id
+    ((int*)((byte*)obj13 + 0x14))[0] = obj8.GetInt(0);  // 字段 0x14 = Lv
+}
+```
+
+**证据 2：SQL 原文（`MasterCardDatabase.cs:2640`）**
+
+```csharp
+public object GetSelectAllQuery_SupportCardUniqueEffect() {
+    return this._connection.Query("SELECT `id`,`lv` FROM `support_card_unique_effect`;");
+}
+```
+
+**证据 3：metadata 字符串池（46 MB 明文，52,776 条字面量）**
+
+```
+support_card_unique_effect → 2 hits
+  SELECT `id`,`lv` FROM `support_card_unique_effect`;
+  SELECT `lv` FROM `support_card_unique_effect` WHERE `id`=?;
+
+type_0 → 3 hits，全部属于 single_mode_event_choice_reward（别的表）
+```
+
+**结论：`type_0`/`value_0~4`/`type_1`/`value_1~4`/`idle_mode_sub_rate` 这些列，客户端从不读取。**
+
+### 13.2 参数排列（`cardDB.json` 实测）
+
+```json
+"cardId": 30257,
+"cardName": "[友]塔可布莱恩",
+"cardType": 5,
+"uniqueEffectType": 23,          // 122 - 99
+"uniqueEffectParam": [122, 19, 60, 0, 0, 0]
+//                    ↑    ↑   ↑
+//                 type_0 value_0 value_0_1
+```
+
+| param 索引 | 数据库列 | 样例值 | 含义 |
+|---|---|---|---|
+| `param[0]` | `type_0` | 122 | 原始游戏 ID（101~122） |
+| `param[1]` | `value_0` | 19 | 视 type 而定（见下） |
+| `param[2]` | `value_0_1` | 60 | 视 type 而定 |
+| `param[3..5]` | `value_0_2..4` | 0 | 视 type 而定 |
+
+**注意：`param[1]` 的语义随 type 变化：**
+- `type=101`：`param[1]` = **羁绊阈值**（60 友人 / 80 普通 / 100 团队）
+- `type=122`：`param[1]` = **目标词条 ID**（19 = 得意率）
+
+### 13.3 词条 ID 全表（第三方文档 + 枚举交叉验证）
+
+```
+0  无           1  友情         2  干劲         3  副属性速
+4  副属性耐     5  副属性力     6  副属性根     7  副属性智
+8  训练效果     9  初始速      10  初始耐      11  初始力
+12 初始根      13  初始智      14  初始羁绊    15  赛后加成
+16 粉丝        17  Hint等级    18  Hint率     19  得意率 ★
+20 速上限      21  耐上限      22  力上限     23  根上限
+24 智上限      25  事件回复    26  事件属性   27  失败率下降
+28 体力消耗降  29  小游戏      30  SP加成     31  智回体
+33 Hint数量    41  ALL        99  全属性
+```
+
+### 13.4 type 编号映射（游戏 → AI）
+
+| 游戏 type | AI 类型 | 规则 |
+|---|---|---|
+| 无固有 / DirectMerge | 0 | 直接并入面板 |
+| 101（param[1]<100） | 1 | 羁绊型 |
+| 101（param[1]==100） | 2 | 羁绊型（100） |
+| 102 | 3 | 樱花进王型 |
+| 103 | 21 | 特判（重排参数） |
+| 104~120 | type−100 = 4~20 | 直接映射 |
+| 121+ | type−99 = 22,23 | 兜底公式 |
+
+**DirectMergeCards = 30155, 30171, 30128**
+
+### 13.5 type=122（塔可布莱恩）最终答案
+
+**官方描述（`text_data` cat=155, index=30257）**
+```
+一緒にトレーニングした他のサポートカードの次ターンの得意率をアップ
+（提升一起训练过的其他支援卡在下一回合的得意率）
+```
+
+**数据**：`type=122, param=[122, 19, 60]`
+- `19` = 得意率（词条 ID）
+- `60` = 数值（**×160% 还是 +60 未知**）
+
+**为什么客户端不读**：
+跨回合 + 作用于其他卡牌 → 属于剧本（scenario）层，不属于通用训练计算。
+第三方 AI 项目（umaai-next）也明确把类型 23 归为「剧本侧，通用层跳过」。
+
+**单机版实现建议**（拟合）：
+```c
+void OnTrainingFinished(TrainingSession& s) {
+    for (auto* card : s.partnerCards) {
+        if (card->id == 30257) continue;
+        card->AddTempBonus(19 /*得意率*/, 60, 1 /*回合*/);
+    }
+}
+```
+
+### 13.6 训练公式（第三方文档，可对照验证）
+
+```
+下层截断：min(lower, 100)
+
+上层乘区：
+  主属性 = floor(下段 × (1+友情合计) × (1+训练效果合计) × (1+主获得量))
+  副属性 = floor(下段 × (1+友情合计) × (1+训练效果合计+副获得量))
+  SP     = floor(下段 × (1+友情合计) × (1+训练效果合计+SP训练效果))
+
+失败率 = 基础值 × 卡面失败率下降 × 剧本失败率下降 + 好调/不调偏差(∓2)，夹 [0,100]
+```
+
+**得意率的作用**：
+```
+常规位按卡面得意率加权 / 嘉宾等权（均先判不在率）
+锁人：槽满亮起的演目，负责人必锁定，不判不在率
+```
+
+### 13.7 参考仓库
+
+| 仓库 | 内容 |
+|---|---|
+| `umaai-project/umaai-next` | 引擎（umasim/umaai-core），含 `docs/support_card_unique_effect.md` |
+| `umaai-project/umaai-matsuri` | 骏大祭剧本实现，含 `docs/mechanism.md` |
+| `hzyhhzy/UmaAi` | 早期 AI |
+| `xulai1001/umaai-rs` | Rust 版 |
