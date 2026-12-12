@@ -1558,3 +1558,146 @@ else:
 
 **「铁心的挑战者」**：在 dump.cs 全类型、全部 .cs、meta db 里搜 `鉄心/挑戦者/チャレンジャー` 均 0 命中，
 **怀疑是中文社区俗称**。需要日文原名或 support_card_id 才能定位。
+## 24. APK 黑屏诊断（P0/P1 根因）
+
+> 三个 P0 级根因，全部有实测证据。
+
+### 24.1 P0-1 构造签名错（最可能的黑屏根因）
+
+`UnityHost.kt:55` 用了：
+```kotlin
+val ctor = cls.getConstructor(Activity::class.java)
+```
+
+**Unity 2022.3 的 UnityPlayer 只提供两个构造：**
+```java
+public UnityPlayer(ContextWrapper context)
+public UnityPlayer(ContextWrapper context, IUnityPlayerLifecycleEvents listener)
+```
+
+`Class.getConstructor()` 是**精确匹配**，`Activity.class != ContextWrapper.class`
+（Activity 只是子类）→ **必抛 NoSuchMethodException**。
+
+**证据**：官方 `classes2.dex` 里出现 `IUnityPlayerLifecycleEvents`，
+这是 Unity 2020.2+ 该代 API 的标志。
+
+**后果链**：
+```
+构造失败 → catch 只记一行 → player == null
+        → 所有生命周期调用 return（空转）
+        → 容器里从来没有 Unity 的 View
+        → 黑屏、不崩、无进度条
+```
+症状完全吻合。
+
+### 24.2 P0-2 生命周期方法名错
+
+`UnityHost.kt:92-93`：
+```kotlin
+override fun onResume() = call("onResume")    // ← 不存在
+override fun onPause()  = call("onPause")     // ← 不存在
+```
+
+**Unity 2022 是 `resume()` / `pause()`**（libunity 注册的 native 名是 `nativeResume`/`nativePause`，
+Java 侧对应 `resume()`/`pause()`，官方 `UnityPlayerActivity` 就写 `mUnityPlayer.resume()`）。
+
+**这条即使修好 P0-1 也会继续黑。**
+
+### 24.3 P0-3 libmain.so 是 Hachimi 注入版（实测确认）
+
+```
+libmain.so       25 MB    Hachimi Edge
+libmain_orig.so  6.5 KB   Unity 原版
+```
+
+**libmain.so 的字符串特征**：
+```
+Hachimi Edge / egui / config_editor / race_stat_hud / translation
+Hooking eglSwapBuffers / Initializing il2cpp hooks
+```
+
+**libmain_orig.so 的字符串**：
+```
+JNI_OnLoad / dlopen / dlclose / dlerror
+```
+只做两件事：JNI_OnLoad + dlopen("libunity.so")。
+
+**问题**：`UnityPlayer` 静态块 `System.loadLibrary("main")` 加载的是 Hachimi，
+它在 JNI_OnLoad 里初始化 il2cpp hook + egui GUI + 插件扫描。
+APK 里**没有** `libhachimi_ura-3.32.0-inject.so`，插件扫描必然失败。
+
+**修复**：用 `libmain_orig.so` 覆盖 `libmain.so`，删掉 25 MB 那个。
+
+### 24.4 P1-1 资源层缺件（实测对比）
+
+| 项 | 我们的 v0.5 | 官方 |
+|---|---|---|
+| `assets/bin/Data/` 条目 | **79** | **3845** |
+| level0~34 | 35 ✓ | 35 |
+| sharedassets | 37 ✓ | 37 |
+| globalgamemanagers.split0~5 | 6 ✓ | 6 |
+| boot.config | **缺** | 有 |
+| ScriptingAssemblies.json | **缺** | 有 |
+| RuntimeInitializeOnLoads.json | **缺** | 有 |
+| Resources/unity_builtin_extra | **缺** | 有（585,552 B） |
+| GUID 命名资源 | **0** | 1600+ |
+
+`globalgamemanagers`（93 MB，版本 `2022.3.62f2`）内部引用了 `unity_builtin_extra` 和一批 GUID 文件，
+**引用了但没打包**——CI 只上传了 20.7 MB 的 `bd-part00/01`，装不下 300 MB 资源。
+
+**这是第二层黑屏原因**，修完 P0 后就会撞上。
+
+### 24.5 已排除的怀疑（都有实测）
+
+| 怀疑 | 实际 |
+|---|---|
+| libil2cpp 243 vs 232 MB 版本不匹配 | **同一个文件**，243,506,672 B = 232.2 MiB |
+| libunity 版本不对 | `2022.3.62f2`，与 globalgamemanagers 一致 |
+| level0 太小（3.5 KB） | **官方也是 3,532 B** |
+| 缺 sharedassets | 没缺，37 个全在 |
+| dex 里没有 UnityPlayer 类 | 有，`com/unity3d/player/` 172 个类 |
+
+### 24.6 修复清单
+
+**① 换 libmain（1 分钟）**
+```bash
+cd app-android/app/src/main/jniLibs/arm64-v8a
+mv libmain_orig.so libmain.so    # 覆盖 Hachimi 版
+```
+
+**② 改反射逻辑（10 分钟）**
+```kotlin
+// 按 declaredConstructors 遍历，首参 isAssignableFrom(activity)
+for (c in cls.declaredConstructors.sortedByDescending { it.parameterCount }) {
+    val ps = c.parameterTypes
+    if (ps.isNotEmpty() && ps[0].isAssignableFrom(activity)) { ... }
+}
+// 生命周期改用 resume() / pause()
+fun onResume() { if (!fire("resume")) fire("onResume") }
+fun onPause()  { if (!fire("pause"))  fire("onPause") }
+```
+
+**③ 或者最稳：直接继承官方 UnityPlayerActivity（10 分钟见分晓）**
+```kotlin
+class UmaUnityActivity : com.unity3d.player.UnityPlayerActivity() {
+    override fun onCreate(b: Bundle?) { UmaLog.init(this); super.onCreate(b) }
+}
+```
+manifest 把 launcher 换成它。**零反射风险。**
+
+**④ 补全 bin/Data（最大的工作量）**
+需要把 `boot.config` / `ScriptingAssemblies.json` / `RuntimeInitializeOnLoads.json` /
+`Resources/unity_builtin_extra` / 1600+ GUID 资源全部打进 APK，约 300 MB。
+
+**⑤ 日志修复**
+`UmaLog.kt:27` 的 `writeText("")` 会在进 MainActivity 时清空 Boot 日志，改成纯 `File(dir,"uma.log")`。
+
+### 24.7 决定性验证：抓 logcat
+
+```bash
+adb logcat -d | grep -iE "Uma|Unity|hachimi|il2cpp|AndroidRuntime"
+```
+
+**分水岭**：
+- **没有** `Initialize engine version: 2022.3.62f2` → 引擎根本没启动 → 命中 P0-1/P0-3
+- **有** → 引擎起来了，黑屏属于第二层（P1-1 资源）
