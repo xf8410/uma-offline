@@ -65,45 +65,73 @@ float Range(float min, float max) {
 -
 回放模式（`RaceManagerReplayBase._InitRandomNumber`）就是固定种子
 
-## 2. 训练失败率
+## 2. 训练失败率（已修正）
 
-**结论：失败率 = 基础失败率 − (绿技能效果点数 × 2)**
+> ⚠️ **本节曾写错两个关键点，已于后续会话修正**：
+> ① 把 `charaEffectIdList` 误当作「绿技能」——它其实是育成内的**角色效果**，与赛道技能系统无关；
+> ② 误以为客户端能算出基础失败率——基础值来自**服务端**的 `failure_rate` 字段。
+>
+> 完整链路见 [第 19 节](#19-训练失败率的完整链路服务端计算)。
 
-证据（`SingleModeTrainingFailureRateService`）：
+### 2.1 基础失败率：服务端计算
 
-```asm
-GetTrainingFailureRateIgnoreCharaEffect(int baseRate, IReadOnlyList<int> effectIds)
-  RVA 0x9ef30c8
-  ...
-  0x09ef31c0  bl   #0x554213c     ; 构造效果累加器
-  0x09ef31d0  bl   #0x5049140     ; SumEffectValues -> w0
-  0x09ef31d4  sub  w0, w19, w0, lsl #1   ; result = base - (sum << 1)
-  0x09ef31e8  ret
-```
+**客户端不计算基础失败率。**
 
-换成 C：
+```csharp
+// 请求（umamusume.Http.dll）
+public class SingleModeExecCommandRequestCommon {
+    public Int32 command_type;      // 0x10
+    public Int32 command_id;        // 0x14
+    public Int32 current_turn;      // 0x20
+    public Int32 current_vital;     // 0x24  ← 上报当前体力
+}
 
-```c
-int GetTrainingFailureRate(int baseRate, List<int> effectIds) {
-    int sum = SumEffectValues(effectIds);
-    return baseRate - (sum << 1);
+// 响应
+public class SingleModeCommandInfo {
+    ...
+    public Int32 failure_rate;      // 0x38  ← 服务端算好的失败率
 }
 ```
 
-### 实例
+### 2.2 客户端唯一计算：扣角色效果
 
-| 场景 | 基础率 | 效果点 | 实际失败率 |
+```asm
+SingleModeTrainingFailureRateService.GetTrainingFailureRateIgnoreCharaEffect(int, IReadOnlyList<int>)
+  RVA 0x9ef30c8
+  0x09ef31d0  bl   #0x5049140            ; SumEffectValues -> w0
+  0x09ef31d4  sub  w0, w19, w0, lsl #1   ; result = baseRate - (sum << 1)
+  0x09ef31e8  ret
+```
+
+```c
+private const int POOR_TRAINING_FAILURE_RATE = 2;   // 唯一硬编码
+
+int GetTrainingFailureRate(int baseRate, List<int> charaEffectIds) {
+    int sum = SumEffectValues(charaEffectIds);
+    return baseRate - (sum * POOR_TRAINING_FAILURE_RATE);
+}
+```
+
+**每点角色效果 = 失败率 −2%。** 方法名里的 `IgnoreCharaEffect` 说明它是「扣掉角色效果后」的值。
+
+### 2.3 `charaEffectIdList` 是什么
+
+表 `single_mode_chara_effect`（52 行，`effect_type` 仅 1 和 2）+ `single_mode_chara_effect_buff`（9 行）。
+
+buff 表带 `program_id` 与适性字段，**是比赛用的**，规模也撑不起失败率系统。
+
+### 2.4 修正后的实例
+
+| 场景 | 服务端基础率 | 角色效果点 | 客户端结果 |
 |---|---|---|---|
-| 无绿技能 | 30% | 0 | 30% |
-| 1 个集中力 | 30% | 1 | 28% |
-| 3 个绿技能 | 30% | 3 | 24% |
-| 效果拉满 | 30% | 10 | 10% |
+| 无效果 | 30% | 0 | 30% |
+| 1 点效果 | 30% | 1 | 28% |
+| 3 点效果 | 30% | 3 | 24% |
 
-### 注意
--
-`ISingleModeTrainingCommandEntity.get_TrainingFailureRate` 有些实现直接 `mov w0, wzr / ret`，即**恒为 0**（休息、比赛等不失败的指令）
--
-基础率来自 master 表的 `SingleModeTrainingCommandEntity.failureRate` 字段
+### 2.5 注意
+
+- `ISingleModeTrainingCommandEntity.get_TrainingFailureRate` 的部分实现直接 `mov w0, wzr / ret`（恒为 0），对应休息、比赛等不失败的指令
+- **基础率无法从客户端取得**，单机版需自行设计（见第 19 节的配置模板）
 
 ## 3. 待破解
 
@@ -294,13 +322,14 @@ SendExecCommand(TrainingCommandId, Action<int,int> onSuccess)
 SendShimaTrainingExec(Action<int,int> onSuccess)                    // 岛育成
 ```
 
-**成败判定流程（推断）**：
-1. 取 `TrainingCommandEntity.failureRate`（master 表基础值）
-2. 减去绿技能效果 × 2（已破解，见第 2 节）
+**成败判定流程（已修正）**：
+1. **基础失败率来自服务端**：`SingleModeCommandInfo.failure_rate`（网络字段 0x38）
+2. 客户端扣 **角色效果** 点数 × 2（`POOR_TRAINING_FAILURE_RATE`，见第 2 节）
 3. 减去支援卡 `TrainingFailureRateDown`(27) 加成
 4. 用 `UnityEngine.Random.Range(0, 100)` 比对
 5. `< failureRate` → 失败（掉属性 + 体力）
 
+**已确认**：第 1 步是服务端字段，非 master 表。
 **待验证**：第 3、4 步的具体实现。
 
 ## 9. 数值混淆（ObscuredInt）
