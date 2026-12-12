@@ -2189,3 +2189,96 @@ support_card_id=10149: story_step 1~5，各 add_level=1
 | finals_act_effect | 4 | 决赛效果 |
 | fusion_effect | 9 | 融合效果（仅 base 组） |
 | outing_effect | 10 | 外出效果（2 张卡 × 5 段） |
+## 29. 祭典杯：核心状态结构与演目槽机制
+
+### 29.1 WorkSingleModeScenarioFestaDataSet（服务端下发的完整快照）
+
+```csharp
+public class WorkSingleModeScenarioFestaDataSet {
+    FestaInfo FestaInfo;                                    // 0x10  全局信息
+    FestaCommandInfo[] CommandInfoArray;                    // 0x18  命令列表
+    FestaEvaluationInfo[] EvaluationInfoArray;              // 0x20  评价列表
+    FestaAdviceInfo[] AdviceInfoArray;                      // 0x28  教诲列表
+    FestaActInfo[] ActInfoArray;                            // 0x30  演目列表
+    FestaCheckPointResult[] CheckPointResultArray;          // 0x38  检查点结果
+    FestaCommandGainActGauge[] CommandGainActGaugeArray;    // 0x40  命令涨槽预测
+    FestaNotUpParameterInfo NotUpParameterInfo;             // 0x48  未提升参数
+    FestaAutoSettingInfo AutoSettingInfo;                   // 0x50  自动设置
+}
+```
+
+**全部字段都是 `Obscured*` 类型**（CodeStage 混淆），说明一律来自网络层。
+
+### 29.2 演目状态（ObscuredSingleModeFestaActInfo）★
+
+```csharp
+public class ObscuredSingleModeFestaActInfo {
+    int ActType;                  // 0x10  演目类型 1~5
+    int ActGauge;                 // 0x24  当前演目槽
+    int Level;                    // 0x38  当前等级（上限 10）
+    int NeedActGauge;             // 0x4c  升级所需槽
+    int ActTrainingState;         // 0x60  排练状态
+    int AdviceId;                 // 0x74  绑定的教诲 ID
+    int FriendOutingGainActLevel; // 0x88  友人外出获得等级
+}
+```
+
+### 29.3 评价（ObscuredSingleModeFestaEvaluationInfo）
+
+```csharp
+public class ObscuredSingleModeFestaEvaluationInfo {
+    int TargetId;   // 0x10
+    int CharaId;    // 0x24
+    int ActType;    // 0x38  评价属于哪个演目
+}
+```
+
+### 29.4 演目槽增量（ObscuredSingleModeFestaCommandGainActGauge）
+
+```csharp
+public class ObscuredSingleModeFestaCommandGainActGauge {
+    int CommandType;                                      // 0x10
+    FestaPredictGainActGauge[] PredictGainActGaugeArray;  // 0x28
+}
+```
+
+**`PredictGainActGauge` 是预测值**，供 UI 展示「打这次训练能涨多少槽」。
+
+### 29.5 演目槽：客户端不计算
+
+**证据**：`ActGauge` / `NeedActGauge` 的写入点只存在于 `Obscured*` 包装类构造函数，
+全量 grep `ActGauge` 无任何 `Calc*` 方法。
+
+```
+服务端 → ActInfo（含 ActGauge / NeedActGauge / Level）
+客户端 → 只读，用于显示进度条
+```
+
+**`single_mode_15_*` 的 11 张表里也没有 act_gauge 配置表**，
+升级所需槽位是服务端逻辑。
+
+### 29.6 祭典杯状态更新入口
+
+```csharp
+WorkSingleModeScenarioFesta.ApplyDataSetCommon(SingleModeFestaDataSet)     // 全量应用
+WorkSingleModeScenarioFesta.ApplyAdviceInfo(SingleModeFestaDataSetFusion)  // 教诲融合后应用
+WorkSingleModeScenarioFesta.ApplyAutoSettingInfo(...)                      // 自动设置
+```
+
+### 29.7 数据流
+
+```
+服务端 turn 响应
+      ↓ SingleModeFestaDataSet
+  ApplyDataSetCommon
+      ├─ FestaInfo                 全局状态（回合、检查点）
+      ├─ CommandInfoArray          可用命令
+      ├─ EvaluationInfoArray       各演目的评价
+      ├─ AdviceInfoArray           10 个教诲的当前状态
+      ├─ ActInfoArray              5 个演目的 Level / Gauge
+      ├─ CheckPointResultArray     已过的检查点结果
+      ├─ CommandGainActGaugeArray  预测涨槽
+      └─ NotUpParameterInfo        未提升参数（上限截断时用）
+      ↓
+  UI 显示（进度条 / 教诲面板 / 演目等级）
+```
