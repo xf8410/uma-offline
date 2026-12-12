@@ -1,0 +1,27 @@
+name: check-108
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          for cmd in [101,102,103,105,106,108]:
+              print(f"\n===== command_id={cmd} =====")
+              cur.execute("SELECT command_level,failure_rate,command_type,max_chara_num FROM single_mode_training WHERE command_id=? ORDER BY command_level",(cmd,))
+              for r in cur.fetchall(): print(f"  lv={r[0]} fail={r[1]} type={r[2]} maxChara={r[3]}")
+              cur.execute("SELECT sub_id,result_state,target_type,effect_value,scenario_id FROM single_mode_training_effect WHERE command_id=? ORDER BY result_state,sub_id",(cmd,))
+              rows=cur.fetchall()
+              print(f"  effects ({len(rows)} 条):")
+              for r in rows[:15]: print(f"     sub={r[0]} result={r[1]} target={r[2]} value={r[3]} scenario={r[4]}")
+          PY
