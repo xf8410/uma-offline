@@ -125,7 +125,7 @@ def main():
     so, dump = sys.argv[1], sys.argv[2]
     kw = sys.argv[3] if len(sys.argv) > 3 else ""
     limit = int(sys.argv[4]) if len(sys.argv) > 4 else 6
-    max_ins = int(sys.argv[5]) if len(sys.argv) > 5 else 30
+    max_ins = int(sys.argv[5]) if len(sys.argv) > 5 else int(__import__("os").environ.get("MAX_INS", "30"))
 
     elf = Elf(so)
     methods, by_rva = parse_dump(dump)
