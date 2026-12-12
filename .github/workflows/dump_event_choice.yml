@@ -1,0 +1,39 @@
+name: dump-event-choice
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          cur.execute("SELECT name FROM sqlite_master WHERE type=\"table\" AND name LIKE \"%event%\"")
+          tabs=[r[0] for r in cur.fetchall()]
+          print("事件表:", [t for t in tabs if "choice" in t or "story" in t or "single_mode" in t][:12])
+          for t in tabs:
+              if "choice" in t and "reward" in t:
+                  cur.execute(f"PRAGMA table_info({t})")
+                  print(f"\n===== {t} =====")
+                  print("  cols:", [c[1] for c in cur.fetchall()])
+                  cur.execute(f"SELECT COUNT(*) FROM {t}")
+                  print("  rows:", cur.fetchone()[0])
+          print()
+          print("=== 搜体力=30 或 50 的效果 ===")
+          cur.execute("SELECT name FROM sqlite_master WHERE type=\"table\" AND name LIKE \"single_mode%\"")
+          allt=[r[0] for r in cur.fetchall()]
+          print("  single_mode 表数:", len(allt))
+          for t in allt:
+              cur.execute(f"PRAGMA table_info({t})")
+              cols=[c[1] for c in cur.fetchall()]
+              if any("effect_value" in c or "hp" in c.lower() for c in cols):
+                  print(f"  {t}: {cols}")
+          PY
