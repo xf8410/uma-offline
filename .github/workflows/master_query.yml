@@ -23,49 +23,30 @@ jobs:
           import sqlite3, json
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
-          out = {}
-
-          cur.execute("""SELECT type, COUNT(*) FROM (
-              SELECT type_0 AS type FROM support_card_unique_effect WHERE type_0>0
-              UNION ALL SELECT type_1 FROM support_card_unique_effect WHERE type_1>0
-          ) GROUP BY type ORDER BY type""")
-          out["unique_types"] = cur.fetchall()
-
-          cur.execute("SELECT type, COUNT(*) FROM support_card_effect_table GROUP BY type ORDER BY type")
-          out["effect_types"] = cur.fetchall()
-
-          cur.execute("""SELECT id,type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,
-                                limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50
-                         FROM support_card_effect_table
-                         WHERE init=10 AND limit_lv5=10 AND limit_lv10=13""")
-          rows=[]
-          for r in cur.fetchall():
-              cur.execute("SELECT id,chara_id,rarity,support_card_type FROM support_card_data WHERE effect_table_id=?", (r[0],))
-              rows.append({"et":r,"card":cur.fetchone()})
-          out["match_friendship"]=rows
-
-          cur.execute("""SELECT id,type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,
-                                limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50
-                         FROM support_card_effect_table
-                         WHERE limit_lv10=10 AND limit_lv15=16 AND limit_lv20=23""")
-          rows=[]
-          for r in cur.fetchall():
-              cur.execute("SELECT id,chara_id,rarity,support_card_type FROM support_card_data WHERE effect_table_id=?", (r[0],))
-              rows.append({"et":r,"card":cur.fetchone()})
-          out["match_motivation"]=rows
-
-          # 全部 424 条 unique_effect
-          cur.execute("""SELECT id,lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,
-                                type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4,idle_mode_sub_rate
-                         FROM support_card_unique_effect""")
-          out["unique_all"] = cur.fetchall()
-
-          open("result.json","w").write(json.dumps(out, ensure_ascii=False))
-          print("unique_types:", out["unique_types"])
-          print("effect_types:", out["effect_types"])
-          print("match_friendship:", len(rows))
+          print("===== support_card_limit =====")
+          cur.execute("PRAGMA table_info(support_card_limit)"); print(" cols:", [c[1] for c in cur.fetchall()])
+          cur.execute("SELECT * FROM support_card_limit LIMIT 20")
+          for r in cur.fetchall(): print("  ", r)
+          print("\n===== support_card_limit_break =====")
+          cur.execute("PRAGMA table_info(support_card_limit_break)"); print(" cols:", [c[1] for c in cur.fetchall()])
+          cur.execute("SELECT * FROM support_card_limit_break LIMIT 20")
+          for r in cur.fetchall(): print("  ", r)
+          print("\n===== support_card_group =====")
+          cur.execute("SELECT * FROM support_card_group LIMIT 10")
+          for r in cur.fetchall(): print("  ", r)
+          print("\n===== type=101 的样本（前10条）=====")
+          cur.execute("SELECT id,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4 FROM support_card_unique_effect WHERE type_0=101 LIMIT 10")
+          for r in cur.fetchall(): print("  ", r)
+          print("\n===== type=101 的 value 组合统计 =====")
+          cur.execute("""SELECT value_0,value_0_1,value_0_2,value_0_3,value_0_4,COUNT(*)
+                         FROM support_card_unique_effect WHERE type_0=101
+                         GROUP BY value_0,value_0_1,value_0_2,value_0_3,value_0_4
+                         ORDER BY COUNT(*) DESC LIMIT 15""")
+          for r in cur.fetchall(): print("  ", r)
+          print("\n===== support_card_data 的 support_card_type 分布 =====")
+          cur.execute("SELECT support_card_type, COUNT(*) FROM support_card_data GROUP BY support_card_type ORDER BY support_card_type")
+          for r in cur.fetchall(): print("  type", r[0], "->", r[1])
           PY
-          ls -lh result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
