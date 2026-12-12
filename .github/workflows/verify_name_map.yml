@@ -1,0 +1,34 @@
+name: verify-name-map
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== 1. 搜「友情ボーナス」出现在哪些 category/index ===")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE text LIKE ? ORDER BY category,[index]",("%友情ボーナス%",))
+          for r in cur.fetchall(): print(f"  cat={r[0]:>4} idx={r[1]:>4}  {r[2][:60]}")
+          print()
+          print("=== 2. 搜「スピードボーナス」===")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE text=? ORDER BY category,[index]",("スピードボーナス",))
+          for r in cur.fetchall(): print(f"  cat={r[0]:>4} idx={r[1]:>4}  {r[2][:60]}")
+          print()
+          print("=== 3. 搜「やる気効果アップ」===")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE text=? ORDER BY category,[index]",("やる気効果アップ",))
+          for r in cur.fetchall(): print(f"  cat={r[0]:>4} idx={r[1]:>4}  {r[2][:60]}")
+          print()
+          print("=== 4. 某 category 下 0~35 的连续条目（找词条表）===")
+          cur.execute("SELECT category, COUNT(*) FROM text_data WHERE text IN (?,?,?,?) GROUP BY category",("友情ボーナス","スピードボーナス","やる気効果アップ","トレーニング効果アップ"))
+          for r in cur.fetchall(): print(f"  cat={r[0]} 命中={r[1]} 条")
+          PY
