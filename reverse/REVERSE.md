@@ -3879,3 +3879,95 @@ byteStart = 244
 ```
 
 **字段宽度和顺序随类型数变化。**
+## 45. 🎉 全量资源提取完成：113,995 条路径
+
+### 45.1 成果
+
+```
+扫描 25,771 个 bundle  →  全部成功，0 失败
+提取唯一资源字符串     →  113,995 条
+```
+
+### 45.2 资源分类
+
+| 类别 | 数量 |
+|---|---|
+| 其他路径 | 46,148 |
+| 其他 | 26,113 |
+| 3D 其他 | 22,963 |
+| 依赖路径（archive:） | 11,751 |
+| 角色数据 | 4,454 |
+| UI 动画 | 1,259 |
+| 3D 角色 | 797 |
+| 3D 环境 | 369 |
+| UI | 116 |
+| 演唱会 | 25 |
+
+### 45.3 路径格式（实测样本）
+
+**3D 角色**：
+```
+3d/chara/body/bdy1001_00/pfb_bdy1001_00.a
+3d/chara/body/bdy1001_00/ikcols/ast_bdy1001_00_ikcol00.a
+3d/chara/head/chr1001_00/pfb_chr1001_00.a
+```
+
+**3D 环境（赛马场）**：
+```
+3d/env/race/race10201/race10201_0000/pfb_env_race10201_0000_002.a
+3d/env/race/race10201/race10201_0000/textures/tex_env_race10201_0000_442_turf00.a
+3d/env/race/race10201/race10201_1000/pfb_env_race10201_1000_000.a
+```
+
+**UI 动画**：
+```
+uianimation/flash/singlemode/sport/pf_fl_singlemode_sport_training_statusbox00.a
+```
+
+### 45.4 命名规律
+
+| 前缀 | 含义 |
+|---|---|
+| `pfb_` | Prefab |
+| `tex_` / `tx_` | Texture |
+| `ast_` / `as_` | Asset（骨架/网格） |
+| `pf_fl_` | Flash 动画 Prefab |
+| `bdy` | Body（身体） |
+| `chr` | Character（头部） |
+| `env` | Environment |
+| `dum_` | Dummy（占位图） |
+
+### 45.5 最终工具链
+
+| 工具 | 功能 | 验证规模 |
+|---|---|---|
+| `lz4block.js` | LZ4 block 解码 | 45,004 块 |
+| `lz4dec.js` | LZ4 frame 解码 | master.mdb |
+| `unityfs.js` | UnityFS 容器解析 | 25,771 bundle |
+| `scanall.js` | 批量容器扫描 | 25,771 |
+| `assetscan.js` | ★ 批量资源提取 | 25,771 → 113,995 条 |
+| `sf.js` | SerializedFile 解析 | 小样本完整 |
+| `q.js` / `umq.js` | 数据/反汇编查询 | — |
+
+### 45.6 输出文件
+
+```
+out/assets_full.txt    113,995 条资源路径（已过滤字段名）
+out/names_test01.txt    18,784 条原始字符串（含字段名）
+out/ui_full.tsv         25,771 个 bundle 元信息
+```
+
+### 45.7 关键 bug 修复记录
+
+**字符串长度是小端，不是大端**：
+```javascript
+// 错误：const len = b.readUInt32BE(i);   // 0x25000000 = 620M
+// 正确：const len = b.readUInt32LE(i);   // 0x25 = 37
+```
+
+**这一个字节序错误，让扫描从「只找到 1 个字符串」变成「找到 113,995 个」。**
+
+### 45.8 与 SF 对象表的关系
+
+**资源提取不依赖对象表。** 直接从数据区扫「长度 + ASCII」模式即可。
+这绕开了对象表格式的难题，达成了实用目标。
