@@ -29,6 +29,7 @@ jobs:
         env:
           KW: ${{ inputs.keyword }}
           LIMIT: ${{ inputs.limit }}
+          MAX_INS: "140"
         run: |
           python3 android/ci/mlab_decomp.py libil2cpp.so all_dump.cs "$KW" "$LIMIT" 34 2>&1 | head -400
       - name: export rva table
