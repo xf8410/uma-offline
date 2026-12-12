@@ -1,0 +1,39 @@
+name: master-qq
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("== chara 1032 (Air Shakur) 的所有卡 ==")
+          cur.execute("SELECT id,rarity,unique_effect_id FROM support_card_data WHERE chara_id=1032 ORDER BY id")
+          for r in cur.fetchall():
+              cur.execute("SELECT text FROM text_data WHERE category=76 AND id=?",(r[0],))
+              t=cur.fetchone()
+              print(f"  card={r[0]} R{r[1]} ue={r[2]}  name={t[0] if t else None}")
+          print()
+          print("== chara 1046? 找烈焰快驹(ダンツフレーム) ==")
+          cur.execute("SELECT DISTINCT chara_id FROM support_card_data WHERE id>=30300 ORDER BY chara_id")
+          print("  id>=30300 的 chara:", [r[0] for r in cur.fetchall()])
+          print()
+          print("== cat=76 里最新的20个卡名 ==")
+          cur.execute("SELECT id,text FROM text_data WHERE category=76 ORDER BY id DESC LIMIT 20")
+          for r in cur.fetchall(): print(f"  {r[0]}: {r[1]}")
+          print()
+          print("== 搜 night / silent / サイレント ==")
+          for kw in ["night","silent","サイレント","シャカール","ノエル"]:
+              cur.execute("SELECT id,text FROM text_data WHERE category=76 AND text LIKE ?",("%"+kw+"%",))
+              rs=cur.fetchall()
+              print(f"  [{kw}] {len(rs)}: {rs[:3]}")
+          PY
