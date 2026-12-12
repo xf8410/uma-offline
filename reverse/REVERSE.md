@@ -2104,3 +2104,88 @@ public enum ScenarioId {
 
 **注意**：202/203/205/206 在 dump.cs 里**找不到对应的枚举定义**，
 是运行时硬编码值。只有 4 / 2 / 13 / 16 / 20 / 21 能与 `GainParameterType` 对上。
+## 28. 祭典杯补充：教诲全表 + 演目效果 + 评价机制
+
+### 28.1 ★ 十个教诲实测数据（601~1001 补齐）
+
+| 教诲 | effect_type | 值域 | 等级曲线 |
+|---|---|---|---|
+| 601 特化 | 13 | 5→25 | 主基础% |
+| 601 特化 | 206 | 5→25 | 基础上限 |
+| 701 研习 | 8 | 20→80 | 追加排练发生率 |
+| 801 协力 | 18 | 恒 1 | 每负责人额外 1 分身 |
+| 801 协力 | 202 | 1→10 | 友情% |
+| 901 不屈 | 205（cond 2） | 恒 100 | 体力阈值下失败率 -100% |
+| 901 不屈 | 203 | 1→5 | Lv8+ 追加排练效果 |
+| 1001 两道 | 21 | 1→25 | 副基础% |
+| 1001 两道 | 203 | 1→15 | 演目排练效果 |
+
+**与第三方文档 100% 吻合。**
+
+### 28.2 演目效果 10 级完整曲线（single_mode_15_act_effect，66 行）
+
+| level | 201 | 202 | 109 | 206 |
+|---|---|---|---|---|
+|  1 | 20 |  2 |  -  |  -  |
+|  2 | 25 |  3 |  -  |  -  |
+|  3 | 30 |  4 |  -  |  -  |
+|  4 | 40 |  5 |  10 |  -  |
+|  5 | 50 |  6 |  20 |  -  |
+|  6 | 60 |  7 |  30 |  -  |
+|  7 | 80 |  8 |  50 |  -  |
+|  8 | 100 | 10 | 100 |  -  |
+|  9 | 135 | 12 | 120 | 20 |
+| 10 | 170 | 15 | 120 | 25 |
+
+**固定不变**：`105:10`、`106:6`、`107:1`
+
+**条件**：`106` 和 `201` 带 `condition_type=1, condition_value=5`（可能对应「5 种卡」要求）
+
+### 28.3 评价（Evaluation）：master 里没有
+
+`single_mode_15_*` 的 11 张表里**不含 evaluation**。
+`EvaluationInfoArray` 是服务端下发的运行时数据。
+
+**但评价结果可见** —— `check_point_effect.result_state`：
+```
+schedule=0: result=0  (1 条)   开场固定
+schedule=1: result=1  (2 条)  result=2  (3 条)
+schedule=2: result=1  (3 条)  result=2  (3 条)
+schedule=3: result=1  (4 条)  result=2  (4 条)
+```
+
+**`result_state=1` 低评价，`result_state=2` 高评价，奖励按档位给。**
+
+### 28.4 决赛效果（single_mode_15_finals_act_effect，4 行）
+
+```
+id=1: type=105, value_1=10, value_4=30
+id=2: type=105, value_1=20, value_4=1
+id=3: type=205, value_4=100
+id=4: type=111, value_4=1
+```
+
+### 28.5 外出效果（single_mode_15_outing_effect，10 行）
+
+```
+support_card_id=30323: story_step 1~5，各 add_level=1
+support_card_id=10149: story_step 1~5，各 add_level=1
+```
+
+**两张特定支援卡各有 5 段剧情，每段 +1 级。**
+
+### 28.6 祭典杯完整表清单（11 张）
+
+| 表 | 行数 | 作用 |
+|---|---|---|
+| schedule | 3 | 检查点：turn 24/48/68，等级 3/5/6 |
+| act_info | 5 | 演目 1~5 → 命令 5101~5105 |
+| act_member | 5 | 演目成员 |
+| act_effect | 66 | 演目效果，10 级曲线 |
+| advice | 10 | 教诲，base(101~501) + target(601~1001) |
+| advice_effect | 153 | 教诲效果，10 教诲 × 10 等级 |
+| advice_recommend | 6 | 教诲推荐 |
+| check_point_effect | 20 | 检查点奖励，按 result_state 分档 |
+| finals_act_effect | 4 | 决赛效果 |
+| fusion_effect | 9 | 融合效果（仅 base 组） |
+| outing_effect | 10 | 外出效果（2 张卡 × 5 段） |
