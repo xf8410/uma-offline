@@ -1,0 +1,30 @@
+name: so-strings
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: get so
+        run: |
+          B=https://github.com/xf8410/uma-offline/releases/download/unitylibs-v1
+          for i in 00 01 02 03 04 05; do curl -sL "$B/ul-part$i" -o "ul-part$i"; done
+          cat ul-part* > u.tgz
+          mkdir -p so && tar -xzf u.tgz -C so || true
+          find so -name "libil2cpp.so" -exec ls -lh {} \;
+      - name: search strings
+        run: |
+          SO=$(find so -name "libil2cpp.so" | head -1)
+          echo "so=$SO"
+          echo "===== 含 support_card_unique_effect 的字符串 ====="
+          strings -n 20 "$SO" | grep -i "support_card_unique_effect" | head -20
+          echo ""
+          echo "===== 含 type_0 的字符串 ====="
+          strings -n 8 "$SO" | grep -E "type_0|value_0_1|idle_mode_sub_rate" | head -30
+          echo ""
+          echo "===== SELECT 语句样本（含 unique）====="
+          strings -n 30 "$SO" | grep -i "SELECT" | grep -i "unique" | head -10
+          echo ""
+          echo "===== 含 次ターン 的日文串（定位描述）====="
+          strings -n 10 "$SO" | grep -a "次ターン" | head -10
