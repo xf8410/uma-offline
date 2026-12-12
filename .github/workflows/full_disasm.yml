@@ -1,0 +1,53 @@
+name: full-disasm
+on:
+  workflow_dispatch:
+    inputs:
+      max_ins:
+        description: "每方法最多指令数"
+        default: "50"
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup python
+        run: pip install capstone --quiet
+      - name: fetch so
+        run: |
+          B=https://github.com/xf8410/uma-offline/releases/download/unitylibs-v1
+          for i in 00 01 02 03 04 05; do curl -sL "$B/ul-part$i" -o "ul-part$i"; done
+          cat ul-part* > u.tgz
+          mkdir -p so && tar -xzf u.tgz -C so || true
+          find so -name "libil2cpp.so" -exec ls -lh {} \;
+      - name: fetch dump.cs
+        run: |
+          curl -sL "https://raw.githubusercontent.com/xf8410/uma-offline/main/dump.cs" -o dump.cs 2>/dev/null || true
+          if [ ! -s dump.cs ]; then
+            echo "!! dump.cs 不在仓库根，尝试其他路径"
+            find . -name "dump.cs" | head -5
+          fi
+          ls -lh dump.cs 2>/dev/null || echo "(无 dump.cs)"
+      - name: full disasm
+        env:
+          MAX_INS: ${{ inputs.max_ins }}
+        run: |
+          SO=$(find so -name "libil2cpp.so" | head -1)
+          echo "so=$SO"
+          python3 android/ci/mlab_full.py "$SO" dump.cs asm 20000
+          ls -lh asm/ | head -5
+          du -sh asm/
+      - name: compress
+        run: |
+          tar -czf asm.tgz asm/
+          ls -lh asm.tgz
+          split -b 1900M asm.tgz asm-part- 2>/dev/null || true
+          ls -lh asm-part-* 2>/dev/null || echo "(未分卷)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-asm
+          path: |
+            asm.tgz
+            asm-part-*
+          retention-days: 5
