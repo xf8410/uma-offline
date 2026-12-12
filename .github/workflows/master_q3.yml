@@ -1,0 +1,40 @@
+name: master-q3
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("== 全库搜 空中神宫 / 烈焰快驹（cat=75卡名全称）==")
+          for kw in ["エアシャカール","ダンツフレーム"]:
+              cur.execute("SELECT [index],text FROM text_data WHERE category=75 AND text LIKE ? ORDER BY [index]",("%"+kw+"%",))
+              rs=cur.fetchall()
+              print(f"\\n  [{kw}] {len(rs)} 张卡")
+              for r in rs:
+                  cid=r[0]
+                  cur.execute("SELECT rarity,unique_effect_id FROM support_card_data WHERE id=?",(cid,))
+                  info=cur.fetchone()
+                  print(f"     card={cid} R{info[0] if info else \"?\"} ue={info[1] if info else \"?\"}  {r[1]}")
+          print()
+          print("== 搜 silent / night（cat=75,76）==")
+          for kw in ["silent","Silent","night","Night","サイレント"]:
+              cur.execute("SELECT category,[index],text FROM text_data WHERE category IN (75,76) AND text LIKE ?",("%"+kw+"%",))
+              rs=cur.fetchall()
+              print(f"  [{kw}] {len(rs)}")
+              for r in rs[:4]: print(f"     cat={r[0]} idx={r[1]} {r[2]}")
+          print()
+          print("== 最新 20 张卡的卡名（按 index 倒序 cat=75）==")
+          cur.execute("SELECT [index],text FROM text_data WHERE category=75 ORDER BY [index] DESC LIMIT 20")
+          for r in cur.fetchall(): print(f"   {r[0]}: {r[1]}")
+          PY
