@@ -799,3 +799,85 @@ void OnTrainingFinished(TrainingSession& s) {
 | `umaai-project/umaai-matsuri` | 骏大祭剧本实现，含 `docs/mechanism.md` |
 | `hzyhhzy/UmaAi` | 早期 AI |
 | `xulai1001/umaai-rs` | Rust 版 |
+
+## 14. 词条 ID 官方全表（`text_data` cat=151 实测，32 条）
+
+**这是支援卡效果词条的官方日文名表，`index` 即词条 ID，与 `SupportCardEffectType` 枚举一一对应。**
+
+| ID | 官方日文名 | `SupportCardEffectType` 枚举名 | 中文 |
+|---|---|---|---|
+| 1 | 友情ボーナス | `SpecialTagEffectUp` | 友情加成 |
+| 2 | やる気効果アップ | `MotivationUp` | 干劲效果提升 |
+| 3 | スピードボーナス | `TrainingSpeedUp` | 速度加成 |
+| 4 | スタミナボーナス | `TrainingStaminaUp` | 耐力加成 |
+| 5 | パワーボーナス | `TrainingPowerUp` | 力量加成 |
+| 6 | 根性ボーナス | `TrainingGutzUp` | 根性加成 |
+| 7 | 賢さボーナス | `TrainingWizUp` | 智力加成 |
+| 8 | トレーニング効果アップ | `TrainingEffectUp` | 训练效果提升 |
+| 9 | 初期スピードアップ | `InitialSpeedUp` | 初期速度 |
+| 10 | 初期スタミナアップ | `InitialStaminaUp` | 初期耐力 |
+| 11 | 初期パワーアップ | `InitialPowerUp` | 初期力量 |
+| 12 | 初期根性アップ | `InitialGutzUp` | 初期根性 |
+| 13 | 初期賢さアップ | `InitialWizUp` | 初期智力 |
+| 14 | 初期絆ゲージアップ | `InitialEvaluationUp` | 初期羁绊槽 |
+| 15 | レースボーナス | `RaceStatusUp` | 比赛加成 |
+| 16 | ファン数ボーナス | `RaceFanUp` | 粉丝加成 |
+| 17 | ヒントLvアップ | `SkillTipsLvUp` | 提示等级 |
+| 18 | ヒント発生率アップ | `SkillTipsEventRateUp` | 提示发生率 |
+| **19** | **得意率アップ** | **`GoodTrainingRateUp`** | **得意率** |
+| 20 | スピード限界値アップ | `SpeedLimitUp` | 速度上限 |
+| 21 | スタミナ限界値アップ | `StaminaLimitUp` | 耐力上限 |
+| 22 | パワー限界値アップ | `PowerLimitUp` | 力量上限 |
+| 23 | 根性限界値アップ | `GutzLimitUp` | 根性上限 |
+| 24 | 賢さ限界値アップ | `WizLimitUp` | 智力上限 |
+| 25 | イベント回復量アップ | `EventRecoveryAmountUp` | 事件回复量 |
+| 26 | イベント効果アップ | `EventEffectUp` | 事件效果 |
+| 27 | 失敗率ダウン | `TrainingFailureRateDown` | 失败率下降 |
+| 28 | 体力消費ダウン | `TrainingHPConsumptionDown` | 体力消耗下降 |
+| 29 | ミニゲーム効果アップ | `MinigameEffectUp` | 小游戏效果 |
+| 30 | スキルPtボーナス | `SkillPointBonus` | 技能Pt加成 |
+| 31 | 賢さ友情回復量アップ | `WizRecoveryUp` | 智力友情回复量 |
+| 32 | 初期スキルPtアップ | `InitialSkillPointUp` | 初期技能Pt |
+
+**注意**：`SupportCardEffectType` 枚举里 `0 = None`，`cat=151` 从 `1` 开始，两者偏移一致。
+
+## 15. `unique_effect` 参数结构（官方描述验证）
+
+**结构**：
+```
+v[0] = 羁绊阈值（type=101 时）
+v[1] = 词条1 ID（cat=151 索引）
+v[2] = 词条1 数值
+v[3] = 词条2 ID（0 = 无）
+v[4] = 词条2 数值
+```
+
+**验证样本（`text_data` cat=155 官方描述逐条比对）**：
+
+| 卡 id | v | 官方描述 | 解读 |
+|---|---|---|---|
+| 30037 | `[80,3,2,0,0]` | 絆ゲージが80以上の時、スピードボーナス | 80羁绊 → 速度+2 |
+| 30053 | `[80,3,1,30,1]` | 絆ゲージが80以上の時、スピードボーナスとスキルPtボーナス | 速度+1、SP+1 |
+| 30082 | `[100,7,3,0,0]` | 絆ゲージが100以上の時、賢さボーナス | 100羁绊 → 智力+3 |
+| 30089 | `[100,2,60,0,0]` | 絆ゲージが100以上の時、やる気効果アップ | 干劲+60 |
+| 30101 | `[100,1,20,0,0]` | 絆ゲージが100以上の時、友情ボーナス | 友情+20 |
+
+**`type=101` 全量统计（194 张）**：
+```
+v[0] 分布：60 → 4 张 / 80 → 168 张 / 100 → 22 张
+按卡类型：普通 80×165 + 100×20；友人 60×4；团队 80×3 + 100×2
+```
+
+**`v[0]` 只有三个值，与「羁绊阈值」语义完全吻合。**
+
+## 16. 本轮验证方法（全部使用自有数据）
+
+| 验证项 | 数据来源 |
+|---|---|
+| 参数结构 | `master.mdb` 424 条 `support_card_unique_effect` |
+| 参数语义 | `text_data` cat=155 官方描述逐条比对 |
+| 词条 ID | `text_data` cat=151 词条名全表 |
+| 枚举对应 | `dump.cs` 的 `SupportCardEffectType` 定义 |
+| 羁绊阈值 | 194 张 `type=101` 的 `v[0]` 分布统计 |
+
+**第三方仓库（umaai-next / umaai-matsuri）仅提供线索方向，未作为结论依据。**
