@@ -1,0 +1,32 @@
+name: chara-effect
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          for t in ["single_mode_chara_effect","single_mode_chara_effect_buff"]:
+              print(f"===== {t} =====")
+              cur.execute(f"PRAGMA table_info({t})")
+              cols=[c[1] for c in cur.fetchall()]
+              print("  cols:", ", ".join(cols))
+              cur.execute(f"SELECT COUNT(*) FROM {t}")
+              print("  rows:", cur.fetchone()[0])
+              cur.execute(f"SELECT * FROM {t} LIMIT 12")
+              for r in cur.fetchall(): print("   ", r)
+              print()
+          print("===== single_mode_chara_effect 的 effect_type 分布 =====")
+          cur.execute("SELECT effect_type, COUNT(*) FROM single_mode_chara_effect GROUP BY effect_type ORDER BY effect_type")
+          for r in cur.fetchall(): print(f"  effect_type={r[0]:>3}  ×{r[1]}")
+          PY
