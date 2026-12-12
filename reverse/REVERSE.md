@@ -1278,3 +1278,111 @@ public enum CommandType {
 | 基础失败率完全在服务端 | master 表有基础值 |
 | 训练增益靠服务端算 | single_mode_training_effect 本地有完整数值 |
 | Feed=108 是训练 | 无数据，保留值；吃饭走 EatMeal=2 |
+## 22. 数据流嵌套层（挖到底）
+
+### 22.1 四层结构
+
+```
+第1层  master.mdb 配置
+         single_mode_training        (失败率基础值 520 = 5.20%)
+         single_mode_training_effect (属性增量 target/value)
+                ↓
+第2层  服务端计算
+         体力消耗、clamp、成功判定、加成汇总
+                ↓ 下发 SingleModeChara（vital/speed/... 已是最终值）
+第3层  客户端 WorkSingleModeCharaData.ApplySingleModeChara
+         _hp = chara.vital       (0x30 → 0xd0)
+         无任何二次计算
+                ↓
+第4层  UI 显示（PartsSingleModeMainViewHpGaugeNumber 等）
+```
+
+**客户端在训练流程里只做两件事：显示配置值、保存服务端结果。**
+
+### 22.2 ApplySingleModeChara 的字段映射（源码实证）
+
+```csharp
+public void ApplySingleModeChara(object chara) {   // chara = SingleModeChara
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x30))[0]);
+    this._hp = ((byte*)&obj6 + 0x0)[0];            // vital → _hp
+
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x34))[0]);
+    this.__field_MaxSpeed = ...;                   // max_speed
+
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x38))[0]);
+    this.__field_MaxStamina = ...;                 // max_stamina
+
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x3c))[0]);
+    this.__field_MaxPower = ...;                   // max_power
+
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x44))[0]);
+    this.__field_MaxGuts = ...;                    // max_guts
+
+    obj6 = ObscuredInt.op_Implicit(((int*)((byte*)chara + 0x40))[0]);
+    this.__field_MaxWiz = ...;                     // max_wiz
+}
+```
+
+| SingleModeChara 字段 | 偏移 | 写入目标 |
+|---|---|---|
+| vital | **0x30** | _hp |
+| max_speed | 0x34 | MaxSpeed |
+| max_stamina | 0x38 | MaxStamina |
+| max_power | 0x3c | MaxPower |
+| max_wiz | **0x40** | MaxWiz |
+| max_guts | **0x44** | MaxGuts |
+
+### 22.3 体力 clamp：客户端不做
+
+**证据**：
+```csharp
+public sealed class WorkSingleModeCharaData {
+    private const Int32 MinHp = 0;
+    private const Int32 MaxHpBase = 100;
+    private ObscuredInt _hp;
+    public Int32 Hp { get; }        // ★ 只读，无 setter
+    public Int32 Speed { get; set; } // 五维都有 setter
+}
+```
+
+`_hp` 的赋值点只有 3 处，全是整体赋值：
+- 构造函数
+- `ApplySingleModeChara`（全量应用）
+- `ApplySingleModeCharaLight`（轻量应用）
+
+**没有任何 `clamp(hp+delta)` 这样的增量处理。**
+
+```
+服务端算好 clamp(hp+delta, 0, maxHp) → 下发 vital
+                ↓
+客户端 _hp = chara.vital        （直接存，不判断）
+```
+
+**所以「体力满了不回」是服务端逻辑。**
+
+### 22.4 五个训练的完整数值（scenario=1, result_state=2）
+
+| 训练 | cmd | 主属性 | 副属性 | SP | 体力 | 失败率 lv1~lv5 |
+|---|---|---|---|---|---|---|
+| 速度 | 101 Turf | Speed +11 | Power +6 | +4 | **-21** | 520~536 |
+| 耐力 | 105 Pool | Stamina +10 | Guts +6 | +4 | **-19** | 507~523 |
+| 力量 | 102 Dirt | Power +9 | Stamina +6 | +4 | **-20** | 516~532 |
+| 根性 | 103 Slope | Guts +8 | Speed +5 / Power +5 | +4 | **-22** | 532~548 |
+| 智力 | 106 Study | Wiz +10 | Speed +2 | +5 | **+5** | 320~324 |
+
+**智力训练是唯一回体力的**，失败率也最低（3.20%）。
+
+### 22.5 result_state
+
+```
+result=1  × 29    疑似失败分支（待确认）
+result=2  × 857   成功
+```
+
+### 22.6 训练命令 ID 与训练类型的错位（重申）
+
+```
+TrainingType:  Turf=0  Pool=1  Dirt=2  Slope=3  Study=4
+CommandId:     101     105     102     103     106
+```
+必须按**枚举名**对齐，不能按数字顺序。
