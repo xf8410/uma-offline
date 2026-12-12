@@ -2282,3 +2282,114 @@ WorkSingleModeScenarioFesta.ApplyAutoSettingInfo(...)                      // �
       ↓
   UI 显示（进度条 / 教诲面板 / 演目等级）
 ```
+## 30. 祭典杯硬编码常量（SingleModeScenarioFestaDefine）
+
+```csharp
+public static class SingleModeScenarioFestaDefine {
+    private const Int32 FESTA_CONDITION_ID = 47;
+    public const Int32 ACT_GAUGE_LIMIT = 5;                  // 演目槽上限
+    public const Int32 MAX_ADVICE_COUNT = 5;                 // 最多 5 个教诲
+    public const Int32 LIVE_MUSIC_ID = 1195;                 // 演唱会曲目
+    public const Int32 UNIQUE_CHARA_ID = 9052;               // 特殊角色
+    public const Int32 BEFORE_SUMMER_CAMP_TIPS_TURN = 11;    // 合宿前提示回合
+    public const Int32 FIRST_ATTACH_ADVICE_TIPS_TURN = 3;    // 首次教诲回合
+    public const Int32 AUTO_SETTING_PRESET_NAME_LIMIT = 12;
+    public const Int32 DEFAULT_ACT_TRAINING_STEP = 1;
+    public const Int32 EFFECT_TYPE_ADD_TRAINING = 8;         // effect_type=8 语义
+}
+```
+
+### 30.1 ★ 硬编码纠正了第三方的两个说法
+
+**① 首次教诲是 turn 3，不是 turn 2**
+```
+第三方文档：T2 首次教诲传授
+硬编码：    FIRST_ATTACH_ADVICE_TIPS_TURN = 3
+```
+
+**② `EFFECT_TYPE_ADD_TRAINING = 8` 印证教诲 701**
+```
+教诲701（研习）用的 type=8
+     ↓
+= ADD_TRAINING（追加训练）
+     ↓
+第三方「追加排练发生率 20…80%」✓ 完全对上
+```
+
+### 30.2 教诲状态枚举（AdviceState）
+
+```csharp
+public enum AdviceState {
+    OwnedNoFusion   = 0;   // 持有，未融合
+    OwnedWithFusion = 1;   // 持有，已融合
+    NotOwned        = 2;   // 未持有
+    Fusion          = 3;   // 融合产物
+}
+```
+
+**融合后状态从 0 变 1，产物变 3。**
+
+### 30.3 演目排练状态（ActTrainingState）
+
+```csharp
+public enum ActTrainingState {
+    Unavailable     = 0;   // 不可用
+    NormalAvailable = 1;   // 正常可用
+    AlwaysAvailable = 2;   // 始终可用
+}
+```
+
+**`AlwaysAvailable` 可能对应合宿期（5 个训练位全转排练）。**
+
+### 30.4 ★ 教诲推荐回合（single_mode_15_advice_recommend，6 行）
+
+```sql
+id | turn_num
+---+----------
+ 1 |    3      ← 首次教诲（FIRST_ATTACH_ADVICE_TIPS_TURN=3）
+ 2 |   12      ← 合宿1前（合宿 13~16）
+ 3 |   24      ← 检查点1
+ 4 |   36      ← 合宿2前（合宿 37~40）
+ 5 |   48      ← 检查点2
+ 6 |   60      ← 合宿3前（合宿 61~64）
+```
+
+**每个关键节点前都会弹教诲推荐。**
+
+### 30.5 关键节点全表（实测汇总）
+
+| turn | 事件 | 来源 |
+|---|---|---|
+| 3 | 首次教诲 | `FIRST_ATTACH_ADVICE_TIPS_TURN` + `advice_recommend` |
+| 11 | 合宿前提示 | `BEFORE_SUMMER_CAMP_TIPS_TURN` |
+| 13~16 | 合宿 1 | `training_set_id=6` |
+| 23 | 第2年融合（2组） | 第三方 + `add_schedule_type=2` |
+| 24 | 检查点 1（需 Lv3） | `schedule` + `advice_recommend` |
+| 37~40 | 合宿 2 | `training_set_id=6` |
+| 47 | 第3年融合（3组） | 第三方 + `add_schedule_type=3` |
+| 48 | 检查点 2（需 Lv5） | `schedule` + `advice_recommend` |
+| 60 | 合宿3前 | `advice_recommend` |
+| 61~64 | 合宿 3 | `training_set_id=6` |
+| 68 | 检查点 3（需 Lv6） | `schedule` |
+
+### 30.6 effect_type 语义汇总（祭典杯）
+
+| type | 含义 | 来源 |
+|---|---|---|
+| 2 | 灵感率（ヒント率） | 第三方 + `GainParameterType` 无此值 |
+| 3 | 体力消耗（负值） | 教诲501 = -15 |
+| 4 | 擅长率（得意率） | 第三方 |
+| 8 | **追加训练** | **`EFFECT_TYPE_ADD_TRAINING` 硬编码实证** |
+| 13 | 主基础% | 教诲101/601 |
+| 16 | 牵绊（平摊） | 教诲101 |
+| 18 | 额外分身 | 教诲801 |
+| 20 | 非友情训练效果 | 教诲401 |
+| 21 | 副基础% | 教诲1001 |
+| 105/106/107/109/111 | 演目内效果（待定） | `act_effect` |
+| 201 | 演目擅长率 | `act_effect`（20→170） |
+| 202 | 演目友情 | `act_effect`（2→15） |
+| 203 | 演目排练效果 | 教诲901/1001 |
+| 205 | 失败率免除 | 教诲901（cond 2） |
+| 206 | 基础上限 | 教诲601 |
+
+**只有 type=8 找到了硬编码实证。其余 202/203/205/206 仍是第三方主张。**
