@@ -51,38 +51,40 @@ class Elf:
 
 def parse_methods(dump_path):
     """从 dump.cs 解析 (type, name, rva)。
-    不依赖方法签名格式：每个 RVA 必定属于前一条方法签名行。
-    策略：滑动窗口，记下最近一条「像签名」的行，遇到 RVA 就绑定。
+
+    顺序很重要：**先判 RVA 行**（RVA 行本身以 // 开头），
+    再处理签名行。签名可能出现在 RVA 之前或之后。
     """
     out = []
     cur_type = "?"
-    last_sig = None
+    pending_name = None
     with open(dump_path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
-            # 类型声明
-            m = RE_TYPE.match(line)
-            if m:
-                cur_type = m.group(2)
-                last_sig = None
-                continue
-            # 任何以 tab 开头且含 "(" 且以 "{ }" 或 "{" 结尾的行，视为签名候选
-            st = line.strip()
-            if st.startswith("//") or not st:
-                continue
-            if "(" in st and ("{ }" in st or st.endswith("{")):
-                # 提取方法名：括号前的最后一个标识符
-                head = st.split("(")[0]
-                parts = head.replace(">", "> ").split()
-                if parts:
-                    nm = parts[-1].strip()
-                    if nm and not nm.startswith("//"):
-                        last_sig = nm
-            # RVA 行
+            # 1) 先判 RVA（这行以 // 开头，不能先被注释过滤掉）
             m = RE_RVA.search(line)
             if m:
                 rva = int(m.group(1), 16)
-                out.append((cur_type, last_sig or "?", rva))
-                last_sig = None
+                out.append([cur_type, pending_name or "?", rva])
+                pending_name = None
+                continue
+
+            st = line.strip()
+            if not st or st.startswith("//"):
+                continue
+
+            # 2) 类型声明
+            mt = RE_TYPE.match(line)
+            if mt:
+                cur_type = mt.group(2)
+                pending_name = None
+                continue
+
+            # 3) 签名候选
+            if "(" in st and ("{ }" in st or st.endswith("{")):
+                head = st.split("(")[0]
+                nm = head.strip().split()[-1] if head.strip() else ""
+                if nm:
+                    pending_name = nm
     return out
 
 
