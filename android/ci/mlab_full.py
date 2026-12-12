@@ -128,6 +128,9 @@ def main():
             for ins in md.disasm(code, rva):
                 fh.write(f"  {ins.address:#010x}  {ins.mnemonic:<8}{ins.op_str}\n")
                 cnt += 1
+                # 遇到 ret / br / b（无条件跳转）视为方法结束，停止越界
+                if ins.mnemonic in ("ret", "br", "b"):
+                    break
                 if cnt >= max_ins:
                     break
         cnt = 0
