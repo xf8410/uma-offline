@@ -3217,3 +3217,91 @@ for (let n = 0; n < nodeCount; n++, p += 32) {
 ⏳ type3~7               未开始
 ⏳ 对象表 / 数据段       未开始
 ```
+## 38. 🎉 类型树 100% 打通（8/8 类型全部解析）
+
+### 38.1 最终正确的类型布局
+
+```
+classId          uint32
+isStripped       uint8
+scriptTypeIndex  int16
+hash             ★ (scriptTypeIndex >= 0) ? 32 字节 : 16 字节
+nodeCount        uint32
+stringBufferSize uint32
+nodes            nodeCount × 32 字节
+stringBuffer     stringBufferSize 字节
+padding          4 字节
+```
+
+**`scriptTypeIndex >= 0` 时 hash 是 32 字节（两段），`= -1` 时是 16 字节。**
+
+### 38.2 实测：8 个类型全部解析成功
+
+```
+type 偏移区间        classId  类型             scriptIdx  nodes  str
+---- --------------- --------- --------------- --------- ------ ----
+ 0    69 ~  1447      115    MonoScript         -1        35   223
+ 1  1447 ~  2405        4    Transform          -1        26    91
+ 2  2405 ~  3394      114    MonoBehaviour       2        24   170
+ 3  3394 ~  3988        1    GameObject         -1        15    79
+ 4  3988 ~  8263      114    MonoBehaviour       1       111   672
+ 5  8263 ~ 10396      142    AssetBundle        -1        58   242
+ 6 10396 ~ 12451       28    Texture2D          -1        48   484
+ 7 12451 ~ 38120      114    MonoBehaviour       0       744  1810
+```
+
+**节点总数 1061，类型树结束于 38120 / 142287。**
+
+### 38.3 对象表（38120 起）
+
+```
+38120: 0c 00 00 00                    objectCount = 12
+38124-38131: 69 85 a3 e0 08 b8 60 9d  pathID (int64)
+38132-38135: 10 01 00 00 = 272         byteStart
+38136-38139: 00 00 00 00
+38140-38143: 50 00 00 00 = 80
+38144-38147: 01 00 00 00 = 1           typeID
+```
+
+**12 个对象**，每个预计 20 字节（pathID 8 + byteStart 4 + byteSize 4 + typeID 4）。
+
+### 38.4 ★ 六个坑的完整记录（这是本次最大的经验）
+
+| # | 错误假设 | 实际 | 发现方式 |
+|---|---|---|---|
+| 1 | classId 从 68 起 | **从 69 起** | 逐字节打印发现 typeCount 占 65-68 |
+| 2 | 节点 24 字节 | **32 字节** | 有效节点间隔 96 = 3×32 |
+| 3 | strSize 在节点后 | **在节点前** | type0 解析到 1220 后接到字符串 |
+| 4 | 字符串区无 padding | **固定 4 字节** | 1443 到 1447 差 4 |
+| 5 | 全程同一字节序 | **version 大端，其余小端** | targetPlatform 读到 150994944 才发现 |
+| 6 | hash 恒 16 字节 | **scriptIdx>=0 时 32 字节** | type7 scriptIdx=0 越界 |
+
+### 38.5 ★ 唯一可靠的校验手段：index 连续性
+
+```javascript
+let expectIdx = 0;
+for (let n = 0; n < nodeCount; n++, p += 32) {
+    const idx = b.readUInt32LE(p + 16);
+    if (idx !== expectIdx) { /* 结构错了，立刻暴露 */ }
+    expectIdx++;
+}
+```
+
+**为什么只有它能校验**：
+- `ver`：实测有 1 也有 7，范围宽松
+- `lv`：0~12 都可能
+- `size`：-1 到 65535 都可能
+- `meta`：位标志组合很多
+- **只有 `index` 严格 0,1,2,3... 递增**，错一位立刻暴露
+
+### 38.6 当前状态
+
+```
+✅ UnityFS 容器            完全打通
+✅ LZ4 block 解压          完全打通
+✅ SerializedFile 头       完全打通
+✅ 类型树（8/8）           完全打通   ← 本轮
+✅ 节点名称解析            type/name 偏移可解出真实字段名
+⏳ 对象表（12 个对象）     已定位起点 38120
+⏳ 数据段                  未开始
+```
