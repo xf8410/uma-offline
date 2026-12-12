@@ -976,3 +976,130 @@ id=30241  v=[100, 30, 1, 41, 1]
 | `support_card_unique_effect` 参数 | **1~33, 41**（多了 33 和 41） |
 
 **结论：`unique_effect` 的参数编号比 `effect_table` 的 type 编号多出 33、41 两个扩展值。**
+
+## 19. 训练失败率的完整链路（服务端计算）
+
+### 19.1 结论：失败率由服务端计算
+
+**客户端不计算训练失败率。** 完整链路是：
+
+```
+客户端 → 上报 (训练命令 + 回合 + 当前体力)
+服务端 → 计算失败率
+客户端 → 收到 failure_rate，仅负责显示与判定
+```
+
+### 19.2 请求结构（`umamusume.Http.dll`）
+
+```csharp
+public class SingleModeExecCommandRequestCommon {
+    public Int32 command_type;            // 0x10
+    public Int32 command_id;              // 0x14
+    public Int32 command_group_id;        // 0x18
+    public Int32 select_id;               // 0x1c
+    public Int32 current_turn;            // 0x20  ← 当前回合
+    public Int32 current_vital;           // 0x24  ← 当前体力 ★
+    public Int32 exec_auto_play_plan_id;  // 0x28
+}
+```
+
+### 19.3 响应结构（`SingleModeCommandInfo`）
+
+```csharp
+public class SingleModeCommandInfo {
+    public Int32 command_type;                                 // 0x10
+    public Int32 command_id;                                   // 0x14
+    public Int32 is_enable;                                    // 0x18
+    public Int32[] training_partner_array;                     // 0x20
+    public Int32[] tips_event_partner_array;                   // 0x28
+    public SingleModeParamsIncDecInfo[] params_inc_dec_info_array;  // 0x30
+    public Int32 failure_rate;                                 // 0x38  ← 服务端算好的失败率 ★
+    public Int32[] sub_command_partner_array;                  // 0x40
+}
+```
+
+**`failure_rate` 是网络字段，落进 `SingleModeCommandInfoData.get_FailureRate()` 供 UI 显示。**
+
+### 19.4 客户端唯一的失败率计算
+
+```csharp
+public static class SingleModeTrainingFailureRateService {
+    private const Int32 POOR_TRAINING_FAILURE_RATE = 2;   // ★ 唯一硬编码
+
+    // 在服务端给的基础上，扣掉角色效果
+    GetTrainingFailureRateIgnoreCharaEffect(int baseRate, IReadOnlyList<int> charaEffectIdList)
+    { ... }
+}
+```
+
+反汇编（RVA `0x9ef30c8`）：
+```asm
+0x09ef31d0  bl   #0x5049140        ; SumEffectValues -> w0
+0x09ef31d4  sub  w0, w19, w0, lsl #1   ; result = baseRate - (sum << 1)
+```
+
+**等价 C**：
+```c
+int GetTrainingFailureRate(int baseRate, List<int> charaEffectIds) {
+    int sum = SumEffectValues(charaEffectIds);
+    return baseRate - (sum * POOR_TRAINING_FAILURE_RATE);   // 每点角色效果 -2%
+}
+```
+
+**注意**：`IgnoreCharaEffect` 这个命名说明它是**在已有结果上做扣减**，不是从零算起。
+
+### 19.5 那 `charaEffectIdList` 是什么
+
+表：`single_mode_chara_effect`（52 行）+ `single_mode_chara_effect_buff`（9 行）
+
+```sql
+-- single_mode_chara_effect
+id, effect_type, effect_category, effect_group_id, priority, disp_order
+-- effect_type 只有两种：1(×37), 2(×15)
+
+-- single_mode_chara_effect_buff
+id, chara_id, effect_id, turn, start_turn, end_turn, program_id,
+speed_add, stamina_add, power_add, guts_add, wiz_add,
+turf_add, dirt_add, short_add, mile_add, middle_add, long_add,
+nige_add, senko_add, sashi_add, oikomi_add
+```
+
+**buff 表带 `program_id` 和适性字段，是比赛用的**；规模也只有 9 条，
+不可能撑起「训练失败率」这么大的系统。
+
+### 19.6 结论与工程含义
+
+| 项 | 状态 |
+|---|---|
+| 基础失败率的公式 | **在服务端**，客户端无法取得 |
+| 客户端能做的最多 | 在服务端给的 `failure_rate` 上扣角色效果 |
+| 硬编码常量 | 只有 `POOR_TRAINING_FAILURE_RATE = 2` |
+| 体力参与计算 | **是**（`current_vital` 上报），但算在服务端 |
+
+**单机版必须自己设计基础失败率公式。** 建议做成配置表驱动，便于实测校准：
+
+```json
+{
+  "vital_brackets": [
+    { "hp_pct_min": 80, "penalty": 0  },
+    { "hp_pct_min": 60, "penalty": 3  },
+    { "hp_pct_min": 40, "penalty": 8  },
+    { "hp_pct_min": 20, "penalty": 15 },
+    { "hp_pct_min": 0,  "penalty": 25 }
+  ],
+  "base_by_command": { "101": 10, "102": 10, "103": 10, "104": 10, "105": 10 },
+  "per_chara_effect": 2,
+  "mood_delta": { "0": 4, "1": 2, "2": 0, "3": -2, "4": -4 }
+}
+```
+
+> 除 `per_chara_effect: 2` 外，其余数值均为**拟真值**，非官方数据。
+
+## 20. 易混淆点（记录以免重复踩坑）
+
+| 错误认知 | 实际情况 |
+|---|---|
+| 绿技能能降低训练失败率 | **技能是赛道系统**，与育成训练无关 |
+| `charaEffectIdList` 是技能列表 | 是 `single_mode_chara_effect` 的角色效果 ID，与技能无关 |
+| 育成里的比赛算育成机制 | 育成内比赛是独立结算，与训练失败率无关 |
+| 客户端能算出基础失败率 | 基础值来自服务端 `failure_rate` 字段 |
