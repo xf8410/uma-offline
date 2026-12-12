@@ -4113,3 +4113,148 @@ live 配置（25 个）
 ```
 
 **第 1 步就能验证整条路是否可行，且工作量最小。**
+## 47. Shader 源码还原（Metal 明文）
+
+### 47.1 可读性验证
+
+```
+486 个 shader blob 总大小 43 MB
+  metal_stdlib: 486/486
+  xlatMtlMain:  486/486
+  hlslcc_:      486/486   ← HLSLcc 转译器前缀
+  glsl/#version/SPIR-V: 0/486
+```
+
+**全部是 HLSLcc 从 HLSL 转出的 Metal 源码，变量名和结构体名完整保留。**
+
+### 47.2 卡通渲染核心：渐变贴图采样
+
+**关键代码（shader_006，角色主着色器）**：
+```metal
+u_xlatb0 = half(0.0) >= UnityPerMaterial._ToonFeather;
+u_xlat16_18.x = (u_xlatb0) ? (-u_xlat16_2.x) : half(0.0);
+u_xlat16_2.x = u_xlat16_18.x + u_xlat16_2.x;
+
+u_xlat16_5.xyz = _ToonMap.sample(sampler_ToonMap, input.TEXCOORD0.xy, bias(...)).xyz;
+u_xlat6.xyz = float3(u_xlat16_5.xyz) * float3(FGlobals._MainLightColor.xyz);
+u_xlat6.xyz = u_xlat6.xyz * FGlobals._GlobalToonColor.xyz;
+```
+
+**为什么搜 `ramp` / `step` / `smoothstep` 是 0**：
+
+赛马娘的卡通色带**不是用数学函数算的**，而是**直接采样一张渐变纹理 `_ToonMap`**。
+这是业界主流的「渐变图卡通渲染」（Ramp Texture Toon Shading）。
+
+### 47.3 完整卡通渲染参数
+
+```metal
+half   _ToonStep;          // 分级阈值
+half   _ToonFeather;       // 羽化（软化色带边缘）
+float4 _ToonColor;         // 基础色
+float4 _ToonBrightColor;   // 亮部色
+float4 _ToonDarkColor;     // 暗部色
+
+// 三通道遮罩染色（6 个区域）
+float4 _MaskColorR1/R2/G1/G2/B1/B2;
+float4 _MaskToonColorR1/R2/G1/G2/B1/B2;
+```
+
+**遮罩染色机制**：
+```
+_MaskColorTex 的 R/G/B 三个通道
+  每个通道的取值范围 [0,1] 分成两段
+  → 共 6 个区域（R1/R2, G1/G2, B1/B2）
+  每个区域有独立的 基础色 + Toon阴影色
+```
+
+### 47.4 描边系统
+
+**128 个 shader 含 outline，参数**：
+```metal
+half   _OutlineWidth;        // 宽度
+float4 _OutlineColor;        // 颜色
+float4 _OutlineParam;        // 4 个分量（用途待查）
+int    _IsGradientOutline;   // 是否渐变描边
+float4 _GradientStartPos;    // 渐变起点
+float4 _GradientEndPos;      // 渐变终点
+half   _GradientBlendAlpha;  // 渐变混合
+int    _GradientBlendMode;   // 混合模式
+```
+
+**支持「渐变描边」** —— 描边颜色可以沿空间位置渐变，这是赛马娘角色描边的特征之一。
+
+### 47.5 头发高光模型（非标准 Kajiya-Kay）
+
+**顶点着色器里的高光计算**：
+```hlsl
+// ① 高光纵向遮罩
+float t = (worldY - _HightLightParam.x) / _HightLightParam.y;
+t = clamp(t, 0, 1);
+float inv = 1.0 - t;
+
+// ② 高光幂次映射
+half specPow = exp2(_SpecularPower * (-10.0) + 11.0);
+TEXCOORD4.x = specPow;
+
+// ③ 高光形状：三次多项式
+float a = -inv + 2.0;
+float b = fma(-inv, 2.0, 3.0);
+float c = a * inv;
+float d = fma(c, b, -c * inv);
+
+// ④ 三段阈值切换
+bool3 seg = _HightLightParam.zzz >= float3(2.5, 1.5, 0.5);
+
+// ⑤ 输出
+TEXCOORD10.xyz = shape * _HightLightColor.xyz;
+```
+
+**参数**：
+| 参数 | 作用 |
+|---|---|
+| `_HightLightParam.x` | 高光纵向起始高度 |
+| `_HightLightParam.y` | 高光纵向覆盖范围 |
+| `_HightLightParam.z` | 模式（2.5 / 1.5 / 0.5 分段） |
+| `_SpecularPower` | 锐度，映射为 2^(-10p+11) |
+| `_HightLightColor` | 高光颜色 |
+
+**这不是标准 Kajiya-Kay**，而是**基于世界坐标 Y 高度的自定义带状高光**。
+发丝高光按高度分层分布，不是按切线方向。
+
+### 47.6 其他发现
+
+**网格密度**：
+```hlsl
+float density = fma(1-uv.x, 1-uv.y, _Global_MaxDensity);
+density = clamp(density, 0, 1);
+```
+
+**法线归一化开关**：
+```hlsl
+if (_NormalizeNormal <= 0.5) N = normalize(N);
+```
+
+**采样器清单**（8 个）：
+```
+_MainTex        主贴图
+_TripleMaskMap  三通道遮罩
+_OptionMaskMap  选项遮罩
+_EnvMap         环境贴图
+_ToonMap        ★ 卡通渐变图
+_DirtTex        污渍
+_EmissiveTex    自发光
+_ReflectionMap  反射
+```
+
+### 47.7 转译可行性
+
+| 项 | 状态 |
+|---|---|
+| 源码可读 | ✅ Metal 明文 |
+| 变量名保留 | ✅ `hlslcc_` 前缀，原名可见 |
+| 结构体完整 | ✅ `Mtl_VertexIn/Out`、`Mtl_FragmentIn/Out` |
+| 参数表完整 | ✅ `UnityPerMaterial_Type` 全字段 |
+| 转 GLSL | 手工可做，或 `SPIRV-Cross` 反向 |
+
+**结论：Shader 转译是「工程量大但技术风险低」的工作。**
+算法已经看懂了，剩下是体力活。
