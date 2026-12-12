@@ -1,0 +1,30 @@
+name: find-event-effect
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          cur.execute("SELECT name FROM sqlite_master WHERE type=\"table\"")
+          tabs=[r[0] for r in cur.fetchall()]
+          print("=== 含 event 的全部表 ===")
+          for t in tabs:
+              if "event" in t.lower():
+                  cur.execute(f"SELECT COUNT(*) FROM {t}")
+                  print(f"  {t}  ({cur.fetchone()[0]} 行)")
+          print()
+          print("=== single_mode_event_choice_reward 全部 ===")
+          cur.execute("SELECT * FROM single_mode_event_choice_reward LIMIT 20")
+          for r in cur.fetchall(): print("  ", r)
+          PY
