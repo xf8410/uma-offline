@@ -2846,3 +2846,99 @@ GPU 上传 / 渲染                       ⏳
 | Shader 迁移 | 原版是 Unity Shader，需转成 glsl / SPIR-V |
 | 动画系统 | Unity 的 Animator/Mecanim 要自研等价物 |
 | 工作量 | 相当于做一个迷你引擎的加载层 |
+## 34. SerializedFile 解析进展（v22）
+
+### 34.1 头部字段实测（CAB-26bc6a4a165198334a5c02ed993fa00c）
+
+```
+偏移  0-3:   00 00 00 00              metadataSize = 0
+偏移  4-7:   00 00 00 00              fileSize = 0
+偏移  8-11:  00 00 00 16              version = 22  (大端)
+偏移 12-19:  00 00 00 00 00 00 96 0d  dataOffset = 38,413
+偏移 20-23:  00 00 00 00              endianness = 0 (little)
+偏移 24-27:  00 02 2b cf              = 142,287 → fileSize
+偏移 32-39:  00 00 00 00 00 00 96 40  = 38,464
+                                        38,464 - 38,413 = 51 = UnityFS 头长度
+偏移 48-58:  "2022.3.62f2\0"          unityVersion
+偏移 59-62:  09 00 00 00              targetPlatform = 9 (Android)  [小端]
+偏移 63:     01                       typeTreeEnabled = 1
+偏移 64-67:  08 00 00 00              typeCount = 8                [小端]
+```
+
+### 34.2 ★ 字节序是混合的
+
+| 区段 | 字节序 | 证据 |
+|---|---|---|
+| version (8-11) | **大端** | `00 00 00 16` = 22 |
+| targetPlatform (59-62) | **小端** | `09 00 00 00` = 9 |
+| typeCount (64-67) | **小端** | `08 00 00 00` = 8 |
+
+**这是本次最大的坑**：先用固定字节序套，结果每次都对不上。
+
+### 34.3 typeCount 之后的结构
+
+```
+偏移 68-91:  24 字节 hash（v22 新增的 legacy hash 段）
+偏移 92:     23 00 00 00  = 35
+偏移 96:     df 00 00 00  = 223
+偏移 100:    07 00 00 00  = 7
+偏移 104:    15 01 00 80  = 0x80000115  ← 高位置位 = 类型树节点对齐标志
+偏移 108:    37 00 00 80  = 0x80000037
+偏移 112:    ff ff ff ff  = -1
+```
+
+### 34.4 类型树字符串区位置
+
+```
+偏移 1384:  "bytes[14]\0bytes[15]\0m_ClassName\0"
+偏移 1400:  "m_Namespace\0m_As..."
+偏移 1416:  "m_Namespace"（不是 m_Name）
+```
+
+**说明类型树从很早（< 1384）就开始**，字符串区是类型树的尾部。
+
+### 34.5 Unity 类型树格式（v19+）
+
+```c
+typeCount (4)
+for each type:
+    classId (4)
+    isStripped (1)
+    scriptTypeIndex (2)   // v19+
+    if (isStripped) typeHash (16)
+    if (typeTreeEnabled) {
+        nodeCount (4)
+        for each node:
+            version (2)
+            level (1)
+            typeFlags (1)
+            typeStrOffset (4)
+            nameStrOffset (4)
+            byteSize (4)
+            index (4)
+            metaFlag (4)
+            if (metaFlag & 0x4000) 子节点递归
+    }
+stringBufferSize (4)
+stringBuffer (bytes)
+```
+
+**`0x80000000` 位**：typeStrOffset / nameStrOffset 的高位表示「是自定义字符串」vs「是内置字符串索引」。
+
+### 34.6 当前状态
+
+```
+✅ UnityFS 容器解析      完全打通（§33）
+✅ LZ4 block 解压        完全打通
+✅ SerializedFile 头部   字段已定位
+✅ 类型树位置            已定位（字符串区 1384）
+⏳ 类型树节点解析        字节序混合 + 24 字节 hash 段需逐字节验证
+⏳ 对象表 / 数据段       未开始
+```
+
+### 34.7 下一步
+
+1. 逐字节暴力验证 68~1384 这段，确定类型树每个字段的精确宽度
+2. 用已知 ClassID（28=Texture2D / 21=Material / 43=Mesh）反查
+3. 打通对象表（pathID / byteStart / byteSize / typeID）
+4. 先做到「能列出 bundle 里所有对象及其类型」
