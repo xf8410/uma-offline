@@ -2615,3 +2615,90 @@ public const Int32 ACT_GAUGE_LIMIT = 5;    // 演目槽上限
 
 `MAX_ADVICE_COUNT = 5` 正好等于底子组的数量——
 说明**同时持有的教诲上限就是 5 个底子 + 可能的材料**，具体占用规则在服务端。
+## 32. UI 架构研究
+
+### 32.1 技术栈：A2U（Adobe Animate to Unity）
+
+**338 个类名含 `A2U`**，全部 UI 走这套管线：
+```
+AnBase / AnComponentBase / AnObjectBase / AnScrollBase   基类
+A2UAlphaReceiver     透明度接收（含 UpdateAnBase / UpdateCanvasRenderer）
+A2UHonorViewer / A2USettings / A2UShaderReplacer
+PartsSingleModeA2UButton / PartsSingleModePushButtonA2U
+```
+
+**含义**：UI 美术资源是 Adobe Animate 导出的，不是 Unity 原生 UGUI 手搭。
+这决定了单机版重建 UI 的方式——要么复刻 A2U 运行时，要么改用 UGUI 重画。
+
+### 32.2 育成主界面（SingleModeMainView）
+
+```csharp
+public sealed class SingleModeMainView : ViewBase,
+    ISingleModeMainViewCoroutine, ISingleModeMainViewTraining,
+    ISingleModeMainViewHeaderAndFooter, ISingleModeMainMessageView,
+    ISingleModeMainBaseView
+{
+    SingleModeMainViewSkillPointPanel  SkillPointPanel;   // 技能点面板
+    PartsSingleModeCharaGradePlate     CharaGrade;        // 角色评级牌
+    SingleModeMainViewStablesPanel     StablesPanel;      // 马厩面板
+    SingleModeMainViewTrainingHeader   TrainingHeader;    // 训练区顶部
+    IPartsSingleModeMainViewTrainingFooter TrainingFooter; // 训练区底部（5 个按钮）
+    SingleModeMainViewTrainingHorse    TrainingHorse;     // 训练位上的角色
+    SingleModeMainViewTrainingStatus   TrainingStatus;    // 属性变化显示
+    SingleModeMainViewTagTrainingCutInPlayer TagTrainingCutInPlayer; // 友情训练切入
+    SingleModeMainViewTazunaHint       AdviceButton;      // 骏川提示按钮
+    PartsSingleModeMainCharaMessage    CharaMessage;      // 角色台词框
+    ButtonCommon                       DetailButton;      // 详情
+    ButtonCommon                       AutoPlayButton;    // 自动
+    TextFrame                          TextFrame;         // 消息文本框
+}
+```
+
+> ⚠️ **命名撞车**：`AdviceButton` 的类型是 `SingleModeMainViewTazunaHint`，
+> 这是**骏川手纲的提示**，**不是祭典杯的教诲**。两处 `advice` 完全无关。
+
+### 32.3 训练区的三层结构
+
+```
+TrainingHeader      顶部（训练类型名 + 等级）
+TrainingFooter      底部（5 个训练按钮）
+    └ PartsSingleModeMainViewTrainingFooterItem ×5
+TrainingHorse       中间（每个训练位站着哪些支援卡角色）
+```
+
+### 32.4 主界面控制器与剧本分叉
+
+```
+SingleModeMainViewController                控制器
+  └ SingleModeMainViewControllerScenarioFree  自由剧本特化
+
+SingleModeMainViewHeader                    顶栏
+SingleModeMainViewHeaderModel               顶栏模型（基类）
+  ├ SingleModeMainViewHeaderScenarioURAModel      
+  ├ SingleModeMainViewHeaderScenarioArcModel      
+  ├ SingleModeMainViewHeaderScenarioFestaModel    
+  ├ SingleModeMainViewHeaderScenarioLegendModel   
+  └ ... 共 15 个剧本，每个一套
+```
+
+**每个剧本都有自己的顶栏模型**，说明 UI 按剧本分叉很彻底。
+
+### 32.5 点击状态机
+
+```csharp
+SingleModeMainViewClickedHolidayButtonState        // 休息
+SingleModeMainViewClickedHospitalButtonState       // 医院
+SingleModeMainViewClickedOutingButtonState         // 外出
+SingleModeMainViewClickedRaceButtonState           // 比赛
+SingleModeMainViewClickedSummerOutingButtonState   // 夏季外出
+```
+
+### 32.6 单机版 UI 重建的三条路线
+
+| 路线 | 做法 | 工作量 |
+|---|---|---|
+| A. 复用 A2U | 保留原 UI 资源，复刻 A2U 运行时 | 大（338 个类） |
+| B. 改用 UGUI | 用 Unity 原生控件重画，资源从 Bundle 提取 | 中（要重画） |
+| C. 极简 UI | 只做必要的文本/按钮，不做动效 | 小（但不像原作） |
+
+**目前倾向 B**：A2U 运行时太复杂，UGUI 重画可控。
