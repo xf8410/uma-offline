@@ -20,32 +20,42 @@ jobs:
       - name: query cards
         run: |
           python3 - <<PY
-          import sqlite3, json
+          import sqlite3
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
-          print("===== support_card_limit =====")
-          cur.execute("PRAGMA table_info(support_card_limit)"); print(" cols:", [c[1] for c in cur.fetchall()])
-          cur.execute("SELECT * FROM support_card_limit LIMIT 20")
-          for r in cur.fetchall(): print("  ", r)
-          print("\n===== support_card_limit_break =====")
-          cur.execute("PRAGMA table_info(support_card_limit_break)"); print(" cols:", [c[1] for c in cur.fetchall()])
-          cur.execute("SELECT * FROM support_card_limit_break LIMIT 20")
-          for r in cur.fetchall(): print("  ", r)
-          print("\n===== support_card_group =====")
-          cur.execute("SELECT * FROM support_card_group LIMIT 10")
-          for r in cur.fetchall(): print("  ", r)
-          print("\n===== type=101 的样本（前10条）=====")
-          cur.execute("SELECT id,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4 FROM support_card_unique_effect WHERE type_0=101 LIMIT 10")
-          for r in cur.fetchall(): print("  ", r)
-          print("\n===== type=101 的 value 组合统计 =====")
+
+          print("===== 1. 卡的 unique_effect_id 是否唯一 =====")
+          cur.execute("SELECT COUNT(*) FROM support_card_data WHERE unique_effect_id>0")
+          print("  有固有的卡:", cur.fetchone()[0])
+          cur.execute("SELECT COUNT(DISTINCT unique_effect_id) FROM support_card_data WHERE unique_effect_id>0")
+          print("  不同 unique_effect_id:", cur.fetchone()[0])
+          cur.execute("SELECT COUNT(*) FROM support_card_unique_effect")
+          print("  unique_effect 表行数:", cur.fetchone()[0])
+
+          print()
+          print("===== 2. 神鹰(chara_id=1011) 全部卡 =====")
+          cur.execute("SELECT id,rarity,effect_table_id,unique_effect_id,support_card_type,command_type,command_id FROM support_card_data WHERE chara_id=1011 ORDER BY id")
+          cards = cur.fetchall()
+          print(f"  共 {len(cards)} 张")
+          for r in cards:
+              print(f"  --- card id={r[0]} rarity={r[1]} et={r[2]} ue={r[3]} card_type={r[4]} cmd={r[5]}/{r[6]}")
+              cur.execute("SELECT type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50 FROM support_card_effect_table WHERE id=?", (r[2],))
+              for e in cur.fetchall():
+                  print(f"      eff type={e[0]:>2}  {e[1:]}")
+              if r[3]:
+                  cur.execute("SELECT lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4,idle_mode_sub_rate FROM support_card_unique_effect WHERE id=?", (r[3],))
+                  for u in cur.fetchall():
+                      print(f"      UNIQUE lv={u[0]} A[t={u[1]} v={u[2]},{u[3]},{u[4]},{u[5]},{u[6]}] B[t={u[7]} v={u[8]},{u[9]},{u[10]},{u[11]},{u[12]}] idle={u[13]}")
+
+          print()
+          print("===== 3. unique type 101 的 value 多样性 =====")
+          cur.execute("""SELECT COUNT(*) FROM (SELECT DISTINCT value_0,value_0_1,value_0_2,value_0_3,value_0_4
+                         FROM support_card_unique_effect WHERE type_0=101)""")
+          print("  type=101 的不同 value 组合数:", cur.fetchone()[0])
           cur.execute("""SELECT value_0,value_0_1,value_0_2,value_0_3,value_0_4,COUNT(*)
                          FROM support_card_unique_effect WHERE type_0=101
-                         GROUP BY value_0,value_0_1,value_0_2,value_0_3,value_0_4
-                         ORDER BY COUNT(*) DESC LIMIT 15""")
-          for r in cur.fetchall(): print("  ", r)
-          print("\n===== support_card_data 的 support_card_type 分布 =====")
-          cur.execute("SELECT support_card_type, COUNT(*) FROM support_card_data GROUP BY support_card_type ORDER BY support_card_type")
-          for r in cur.fetchall(): print("  type", r[0], "->", r[1])
+                         GROUP BY 1,2,3,4,5 ORDER BY COUNT(*) DESC LIMIT 12""")
+          for r in cur.fetchall(): print("   ", r)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
