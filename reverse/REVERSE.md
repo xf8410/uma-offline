@@ -3118,3 +3118,102 @@ Unity 常用 ClassID：
 ⏳ 剩余 7 个类型        待解析
 ⏳ 对象表 / 数据段      未开始
 ```
+## 37. ★ SerializedFile v22 类型树完整格式（已打通）
+
+> 本节修正 §34~§36 的偏移错误，是最终正确版本。
+
+### 37.1 头部（逐字节确认）
+
+```
+偏移  0-8:   00 00 00 00 00 00 00 00 00   保留
+偏移  8-11:  00 00 00 16                 version = 22  [大端]
+偏移 12-47:  保留
+偏移 48:     "2022.3.62f2\0"             unityVersion
+偏移 59-62:  09 00 00 00                 targetPlatform = 9  [小端]
+偏移 63:     01                          typeTreeEnabled = 1
+偏移 64-67:  08 00 00 00                 typeCount = 8       [小端]
+偏移 68:     类型树开始
+```
+
+> ⚠️ **classId 从 69 开始，不是 68**（68 是 typeCount 的最后一个字节）。
+
+### 37.2 每个类型的布局
+
+```
+classId          uint32   实测 115(MonoScript) / 4(Transform) / 114(MonoBehaviour)
+isStripped       uint8
+scriptTypeIndex  int16    实测 -1（MonoScript/Transform）/ 2（MonoBehaviour）
+hash             16 字节
+nodeCount        uint32
+stringBufferSize uint32   ★ 在节点之前，不在之后
+nodes            nodeCount × 32 字节
+stringBuffer     stringBufferSize 字节
+padding          4 字节
+```
+
+### 37.3 节点结构（32 字节）
+
+| 偏移 | 宽度 | 字段 |
+|---|---|---|
+| +0 | 2 | version（实测 1，个别为 7） |
+| +2 | 1 | level |
+| +3 | 1 | typeFlags |
+| +4 | 4 | typeStrOffset（高位置位 = 自定义串） |
+| +8 | 4 | nameStrOffset |
+| +12 | 4 | byteSize（-1 = 变长） |
+| +16 | 4 | index（**连续递增，唯一可靠校验**） |
+| +20 | 4 | metaFlag |
+| +24 | 8 | 额外字段（实测全 0，v22 新增） |
+
+### 37.4 实测解析结果
+
+```
+type0: classId=115 MonoScript   nodes= 35  str=223
+       节点 100~1220   字符串 1220~1443   padding 1443~1446
+
+type1: classId=  4 Transform    nodes= 26  str= 91
+       节点 1478~2310  字符串 2310~2401   padding 2401~2404
+
+type2: classId=114 MonoBehaviour  从 2405 起（scriptTypeIndex=2，布局待解）
+```
+
+### 37.5 踩坑全记录（共 6 个）
+
+| # | 错误 | 正确 |
+|---|---|---|
+| 1 | classId 从 68 开始 | **从 69 开始**（68 是 typeCount 末字节） |
+| 2 | 节点 24 字节 | **32 字节**（24 + 8 extra） |
+| 3 | stringBufferSize 在节点后 | **在节点前**（v22 变化） |
+| 4 | 字符串区后无对齐 | **固定 4 字节 padding** |
+| 5 | 全程同一字节序 | **version 大端、其余小端** |
+| 6 | hash 长度 16 字节 | 大多数是 16，但要有校验手段 |
+
+### 37.6 ★ 唯一可靠的校验方法
+
+**用节点的 `index` 字段连续性校验。**
+
+```javascript
+let expectIdx = 0;
+for (let n = 0; n < nodeCount; n++, p += 32) {
+    const idx = b.readUInt32LE(p + 16);
+    if (idx !== expectIdx) { /* 结构错了，立刻能发现 */ }
+    expectIdx++;
+}
+```
+
+**所有其他字段（ver/lv/size/meta）的取值范围都很宽松，看不出来对错；
+只有 `index` 是严格 0,1,2,3... 递增，一旦错位马上暴露。**
+
+### 37.7 当前状态
+
+```
+✅ UnityFS 容器          完全打通
+✅ LZ4 block 解压        完全打通
+✅ SerializedFile 头     字段已定位
+✅ 类型树节点结构        完全打通
+✅ type0 (MonoScript)    完整解析（35 节点）
+✅ type1 (Transform)     完整解析（26 节点）
+⏳ type2 (MonoBehaviour) 布局待解（scriptTypeIndex=2 时字段有差异）
+⏳ type3~7               未开始
+⏳ 对象表 / 数据段       未开始
+```
