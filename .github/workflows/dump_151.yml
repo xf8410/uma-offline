@@ -1,0 +1,26 @@
+name: dump-151
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== cat=151 全表（词条名）===")
+          cur.execute("SELECT [index],text FROM text_data WHERE category=151 ORDER BY [index]")
+          for r in cur.fetchall(): print(f"  {r[0]:>4}  {r[1]}")
+          print()
+          print("=== cat=151 总数 ===")
+          cur.execute("SELECT COUNT(*) FROM text_data WHERE category=151")
+          print("  ",cur.fetchone()[0])
+          PY
