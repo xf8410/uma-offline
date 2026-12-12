@@ -1829,3 +1829,162 @@ node /sdcard/umameta/tools/q.js --schema <表>        # 看结构
 | result_state 分布 | 1×29, 2×857 | 同（**一致**） |
 
 **结论：核心机制层面国服 = 日服，差异只在新内容（新剧本/新卡/新角色）。**
+## 26. 祭典杯（Festa，剧本 15）
+
+### 26.1 剧本编号规律
+
+```
+single_mode_10_*  → 剧本 10
+single_mode_11_*  → 剧本 11（岛育成 Pioneer）
+single_mode_12_*  → 剧本 12（温泉 Onsen）
+single_mode_13_*  → 剧本 13
+single_mode_14_*  → 剧本 14（ラーメン 拉面，347 行 twinkle_ramen）
+single_mode_15_*  → 剧本 15（祭典杯 Festa）★
+```
+
+### 26.2 祭典杯的 11 张表
+
+```
+single_mode_15_schedule              3 行   赛程检查点
+single_mode_15_act_info              5 行   表演类型 → 命令 ID
+single_mode_15_act_member            5 行   表演成员
+single_mode_15_act_effect           66 行   表演效果
+single_mode_15_advice               10 行   建议
+single_mode_15_advice_effect       153 行   建议效果（10 建议 × 10 等级）
+single_mode_15_advice_recommend      6 行   建议推荐
+single_mode_15_check_point_effect   20 行   检查点奖励
+single_mode_15_finals_act_effect     4 行   决赛表演
+single_mode_15_fusion_effect         9 行   融合效果
+single_mode_15_outing_effect        10 行   外出效果
+```
+
+### 26.3 赛程（single_mode_15_schedule）
+
+```sql
+id | turn_num | need_act_num | need_act_level
+---+----------+--------------+---------------
+ 1 |   24     |      5       |      3
+ 2 |   48     |      5       |      5
+ 3 |   68     |      5       |      6
+```
+
+**三个检查点：第 24 / 48 / 68 回合，每次需 5 个表演，等级要求递增 3→5→6。**
+
+### 26.4 表演类型（single_mode_15_act_info）
+
+```
+act_type 1~5  →  command_id 5101~5105
+```
+对应 `TrainingCommandId.FestaActTraining1~5`。
+
+### 26.5 建议系统（single_mode_15_advice）
+
+```sql
+id    | fusion_type | add_schedule_type
+------+-------------+------------------
+101   |     1       |        1
+201   |     1       |        1
+301   |     1       |        1
+401   |     1       |        1
+501   |     1       |        1
+601   |     2       |        2
+701   |     2       |        2
+801   |     2       |        3
+901   |     2       |        3
+1001  |     2       |        3
+```
+
+**两种融合类型：`fusion_type=1`（101~501）和 `fusion_type=2`（601~1001）。**
+
+### 26.6 建议效果（single_mode_15_advice_effect，153 行）
+
+结构：`id, advice_id, level, condition_type, condition_value, effect_type, effect_value_1~4`
+
+**等级分布**：level 1~7 各 15 条，level 8~10 各 16 条（10 建议 × 10 等级）
+
+**effect_type 种类**：2 / 3 / 4 / 8 / 13 / 16 / 18 / 20 / 21 / 202 / 203 / 205 / 206
+
+**样例：advice_id=101 的完整等级曲线**
+```
+level | type=13 (value_4) | type=16 (value_2, value_4)
+------+-------------------+---------------------------
+  1   |         3         |       3, 3
+  2   |         5         |       3, 3
+  3   |         7         |       3, 3
+  4   |         9         |       3, 3
+  5   |        10         |       3, 3
+  6   |        11         |       3, 3
+  7   |        12         |       3, 3
+  8   |        13         |       3, 3
+  9   |        14         |       3, 3
+ 10   |        15         |       3, 3
+```
+**`type=13` 是等级成长型，`type=16` 是固定值。**
+
+### 26.7 融合效果（single_mode_15_fusion_effect，9 行）
+
+```sql
+advice_id | condition | effect_type | value
+----------+-----------+-------------+-------
+101       |    -      |     13      |  15
+101       |    -      |     17      |   1
+201       |    -      |      4      |  50, 50
+201       |    -      |    202      |  10
+301       |    -      |      2      |  80, 80
+301       |    -      |     19      |   1
+401       |  type=3   |    203      |  20, 20
+401       |    -      |     20      |  47
+501       |    -      |      3      | -15
+```
+**只有 advice_id=401 有 `condition_type=3`，其余无条件。**
+**advice_id=501 的 `type=3` 值是 -15（负值）。**
+
+### 26.8 检查点奖励（single_mode_15_check_point_effect，20 行）
+
+```sql
+schedule | result | effect_type | value
+---------+--------+-------------+------
+   0     |   0    |      4      |  20
+   1     |   1    |      2      |  20
+   1     |   1    |      4      |  20
+   1     |   2    |      2      |  50
+   1     |   2    |      4      |  40
+   1     |   2    |    202      |   5
+   2     |   1    |      2      |  50
+   2     |   1    |      4      |  40
+   2     |   1    |    202      |   5
+   2     |   2    |      2      | 100
+   2     |   2    |      4      |  60
+   2     |   2    |    202      |  10
+   3     |   1    |      2      | 100
+   3     |   1    |      4      |  60
+   3     |   1    |    202      |  10
+   3     |   1    |    204      |  30
+   3     |   2    |      2      | 150
+   3     |   2    |      4      |  80
+   3     |   2    |    202      |  20
+   3     |   2    |    204      | 100
+```
+
+**`result_state=2` 的奖励约为 `result_state=1` 的 1.5~3 倍。**
+
+### 26.9 祭典杯的核心状态类
+
+```csharp
+public class WorkSingleModeChangeParameterInfoScenarioFesta {
+    Int32 ActTrainingStep;                          // 表演训练步数
+    IReadOnlyList CommandInfoArray;                 // 命令列表
+    IReadOnlyList EvaluationInfoArray;              // ★ 评价列表
+    IReadOnlyList AdviceInfoArray;                  // 建议列表
+    IReadOnlyList ActInfoArray;                     // 表演列表
+    IReadOnlyList CheckPointResultArray;            // ★ 检查点结果
+    ObscuredSingleModeFestaNotUpParameterInfo NotUpParameterInfo;  // 未提升参数
+}
+```
+
+### 26.10 待确认
+
+- `effect_type` 202 / 203 / 204 / 205 / 206 的语义（不是 `GainParameterType` 的标准值）
+- `condition_type=3` 的条件含义
+- `fusion_type` 1 与 2 的区别
+- `add_schedule_type` 如何决定建议加到哪个检查点
