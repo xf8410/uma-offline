@@ -1162,3 +1162,119 @@ nige_add, senko_add, sashi_add, oikomi_add
 | `charaEffectIdList` 是技能列表 | 是 `single_mode_chara_effect` 的角色效果 ID，与技能无关 |
 | 育成里的比赛算育成机制 | 育成内比赛是独立结算，与训练失败率无关 |
 | 客户端能算出基础失败率 | 基础值来自服务端 `failure_rate` 字段 |
+
+## 21. 训练系统（第 2 层）
+
+### 21.1 训练类型与命令 ID 的错位映射 ★重要
+
+**两个枚举的命名顺序一致，但数字编号不同，必须按枚举名对齐。**
+
+```csharp
+public enum TrainingType {
+    Turf  = 0;   // 速度
+    Pool  = 1;   // 耐力
+    Dirt  = 2;   // 力量
+    Slope = 3;   // 根性
+    Study = 4;   // 智力
+    Outing = 5;
+    Group = 6;
+    None = 7;
+}
+```
+
+| TrainingType | 训练 | TrainingCommandId |
+|---|---|---|
+| Turf = 0 | 速度 | **101** |
+| Pool = 1 | 耐力 | **105** |
+| Dirt = 2 | 力量 | **102** |
+| Slope = 3 | 根性 | **103** |
+| Study = 4 | 智力 | **106** |
+
+> ⚠️ 踩坑记录：最初按 101/102/103/105/106 的顺序当成速耐力根智，
+> 把根性训练(103)误认为力量训练，数据全部对不上。
+> 正确做法是按枚举名对齐：Turf↔101、Pool↔105、Dirt↔102、Slope↔103、Study↔106。
+
+### 21.2 参数增益类型枚举（GainParameterType）
+
+```csharp
+private enum GainParameterType {
+    Speed      = 1;
+    Stamina    = 2;
+    Power      = 3;
+    Guts       = 4;
+    Wiz        = 5;
+    Hp         = 10;    // 体力
+    MaxHp      = 11;
+    Motivation = 20;    // 心情
+    SkillPoint = 30;
+    Fan        = 40;
+    MaxSpeed   = 51;  MaxStamina = 52;  MaxPower = 53;  MaxGuts = 54;  MaxWiz = 55;
+}
+```
+
+> 与 ParameterType（0-based：Speed=0）区分，两者编号不同。
+
+### 21.3 训练数值（single_mode_training_effect 实测，scenario=1）
+
+**表结构**：id, command_id, sub_id, result_state, target_type, effect_value, scenario_id
+
+**result_state = 2 对应「成功」**
+
+| 训练 | command_id | 主属性 | 副属性 | SP | 体力 |
+|---|---|---|---|---|---|
+| **速度** | 101 (Turf) | Speed **+11** | Power +6 | +4 | **-21** |
+| **力量** | 102 (Dirt) | Power **+9** | Stamina +6 | +4 | **-20** |
+| **根性** | 103 (Slope) | Guts **+8** | Speed +5 / Power +5 | +4 | **-22** |
+| 耐力 | 105 (Pool) | 待测 | 待测 | 待测 | 待测 |
+| 智力 | 106 (Study) | 待测 | 待测 | 待测 | 待测 |
+
+**原始数据**：
+```
+cmd=101: target=1 +11 | target=3 +6 | target=30 +4 | target=10 -21
+cmd=102: target=2 +6  | target=3 +9 | target=30 +4 | target=10 -20
+cmd=103: target=1 +5  | target=3 +5 | target=4 +8 | target=30 +4 | target=10 -22
+```
+（1=Speed 2=Stamina 3=Power 4=Guts 5=Wiz 10=Hp 30=SkillPoint）
+
+### 21.4 训练基础失败率（single_mode_training.failure_rate）
+
+**单位是万分比**：
+
+| command_id | Lv1 | Lv2 | Lv3 | Lv4 | Lv5 |
+|---|---|---|---|---|---|
+| 101 (速度) | 520 | 524 | 528 | 532 | 536 |
+| 102 (力量) | 516 | 520 | 524 | 528 | 532 |
+| 103 (根性) | 532 | 536 | 540 | 544 | 548 |
+
+**每级 +4（+0.04%）**，即 5.20% → 5.36% 这种量级。
+
+**全表分布**：
+```
+   0    × 34    不失败的训练
+ 320~324 × 28   3.20~3.24%
+ 504~548 × 236  5.04~5.48%
+```
+
+### 21.5 CommandType 枚举
+
+```csharp
+public enum CommandType {
+    None = 0;  Training = 1;  EatMeal = 2;  Outing = 3;  RaceEntry = 4;
+    Camp = 6;  Holiday = 7;  Hospital = 8;  Live = 10;
+    PioneerShimaTraining = 11;  OnsenAssistantTraining = 12;
+    AdditionalTraining = 99999;
+}
+```
+
+**EatMeal = 2** 是「吃饭」类命令。TrainingCommandId.Feed = 108 在训练表里没有数据（保留值），
+实际吃饭走 CommandType.EatMeal 这条路径。
+
+### 21.6 已修正的旧结论
+
+| 旧结论 | 修正 |
+|---|---|
+| 101=速度,102=耐力,103=力量,105=根性,106=智力 | 101=速度,105=耐力,102=力量,103=根性,106=智力 |
+| ParameterType（0-based）用于 target_type | GainParameterType（1-based） |
+| 基础失败率完全在服务端 | master 表有基础值 |
+| 训练增益靠服务端算 | single_mode_training_effect 本地有完整数值 |
+| Feed=108 是训练 | 无数据，保留值；吃饭走 EatMeal=2 |
