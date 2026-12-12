@@ -17,37 +17,28 @@ jobs:
           pip install lz4 --quiet
           python3 -c "import lz4.frame,sys; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
           ls -lh master.mdb
-      - name: dump schema
+      - name: query cards
         run: |
           python3 - <<PY
-          import sqlite3, json
+          import sqlite3
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
-          TARGET = ["support_card_data","support_card_effect_table","support_card_unique_effect",
-                    "support_card_effect_filter","support_card_effect_filter_group",
-                    "support_card_level","support_card_limit","support_card_limit_break",
-                    "support_card_group","support_card_team_score_bonus"]
-          out = {}
-          for t in TARGET:
-              try:
-                  cur.execute(f"PRAGMA table_info({t})")
-                  cols = [(c[1], c[2]) for c in cur.fetchall()]
-                  cur.execute(f"SELECT COUNT(*) FROM {t}")
-                  n = cur.fetchone()[0]
-                  cur.execute(f"SELECT * FROM {t} LIMIT 2")
-                  sample = cur.fetchall()
-                  out[t] = {"cols": cols, "rows": n}
-                  print(f"\n===== {t}  ({n} rows) =====")
-                  print("  COLUMNS:", ", ".join(f"{a}:{b}" for a,b in cols))
-                  for r in sample: print("  SAMPLE:", r)
-              except Exception as e:
-                  print(f"\n===== {t}  ERROR: {e}")
-          open("schema.json","w").write(json.dumps(out, ensure_ascii=False, indent=1))
-          # 额外：找神鹰/福来/波旁的卡 id
-          print("\n===== 找卡（按名字不好查，先看 effect_table 的类型分布）=====")
-          if "support_card_effect_table" in out:
-              cur.execute("SELECT type, COUNT(*) FROM support_card_effect_table GROUP BY type ORDER BY type")
-              for r in cur.fetchall(): print("  type", r[0], "->", r[1], "rows")
+          # 神鹰 1011, 福来 1056, 波旁 1014（SSR=4）
+          for name, cid in [("エルコンドルパサー/神鹰",1011),("マチカネフクキタル/福来",1056),("ミホノブルボン/波旁",1014)]:
+              cur.execute("SELECT id,chara_id,rarity,effect_table_id,unique_effect_id,support_card_type,command_type,command_id,effect_id FROM support_card_data WHERE chara_id=? ORDER BY rarity DESC", (cid,))
+              rows = cur.fetchall()
+              print(f"\n########## {name} (chara_id={cid}) ##########")
+              for r in rows:
+                  print(f"  card id={r[0]} rarity={r[2]} effect_tbl={r[3]} unique_eff={r[4]} card_type={r[5]} cmd_type={r[6]} cmd_id={r[7]} effect_id={r[8]}")
+                  print(f"    -- effect_table --")
+                  cur.execute("SELECT type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50 FROM support_card_effect_table WHERE id=?", (r[3],))
+                  for e in cur.fetchall():
+                      print(f"       type={e[0]:>2}  {e[1:]}")
+                  if r[4]:
+                      print(f"    -- unique_effect --")
+                      cur.execute("SELECT lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4,idle_mode_sub_rate FROM support_card_unique_effect WHERE id=?", (r[4],))
+                      for u in cur.fetchall():
+                          print(f"       lv={u[0]} A[type={u[1]} v={u[2]},{u[3]},{u[4]},{u[5]},{u[6]}] B[type={u[7]} v={u[8]},{u[9]},{u[10]},{u[11]},{u[12]}] idle={u[13]}")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
