@@ -22,7 +22,7 @@ jobs:
           find so -name "libil2cpp.so" -exec ls -lh {} \;
       - name: fetch dump.cs
         run: |
-          curl -sL "https://raw.githubusercontent.com/xf8410/uma-offline/main/dump.cs" -o dump.cs 2>/dev/null || true
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/cpp2il-input-v1/dump.cs" -o dump.cs
           if [ ! -s dump.cs ]; then
             echo "!! dump.cs 不在仓库根，尝试其他路径"
             find . -name "dump.cs" | head -5
