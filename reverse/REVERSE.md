@@ -1849,9 +1849,9 @@ single_mode_15_schedule              3 行   赛程检查点
 single_mode_15_act_info              5 行   表演类型 → 命令 ID
 single_mode_15_act_member            5 行   表演成员
 single_mode_15_act_effect           66 行   表演效果
-single_mode_15_advice               10 行   建议
-single_mode_15_advice_effect       153 行   建议效果（10 建议 × 10 等级）
-single_mode_15_advice_recommend      6 行   建议推荐
+single_mode_15_advice               10 行   教诲
+single_mode_15_advice_effect       153 行   教诲效果（10 教诲 × 10 等级）
+single_mode_15_advice_recommend      6 行   教诲推荐
 single_mode_15_check_point_effect   20 行   检查点奖励
 single_mode_15_finals_act_effect     4 行   决赛表演
 single_mode_15_fusion_effect         9 行   融合效果
@@ -1877,7 +1877,10 @@ act_type 1~5  →  command_id 5101~5105
 ```
 对应 `TrainingCommandId.FestaActTraining1~5`。
 
-### 26.5 建议系统（single_mode_15_advice）
+### 26.5 教诲系统（single_mode_15_advice）
+
+> **术语校正**：`advice` 的官方中文名是「**教诲**」，不是「建议」。
+> 代码里的 `FusionAdvice` 就是「融合教诲」。
 
 ```sql
 id    | fusion_type | add_schedule_type
@@ -1896,11 +1899,11 @@ id    | fusion_type | add_schedule_type
 
 **两种融合类型：`fusion_type=1`（101~501）和 `fusion_type=2`（601~1001）。**
 
-### 26.6 建议效果（single_mode_15_advice_effect，153 行）
+### 26.6 教诲效果（single_mode_15_advice_effect，153 行）
 
 结构：`id, advice_id, level, condition_type, condition_value, effect_type, effect_value_1~4`
 
-**等级分布**：level 1~7 各 15 条，level 8~10 各 16 条（10 建议 × 10 等级）
+**等级分布**：level 1~7 各 15 条，level 8~10 各 16 条（10 教诲 × 10 等级）
 
 **effect_type 种类**：2 / 3 / 4 / 8 / 13 / 16 / 18 / 20 / 21 / 202 / 203 / 205 / 206
 
@@ -1975,7 +1978,7 @@ public class WorkSingleModeChangeParameterInfoScenarioFesta {
     Int32 ActTrainingStep;                          // 表演训练步数
     IReadOnlyList CommandInfoArray;                 // 命令列表
     IReadOnlyList EvaluationInfoArray;              // ★ 评价列表
-    IReadOnlyList AdviceInfoArray;                  // 建议列表
+    IReadOnlyList AdviceInfoArray;                  // 教诲列表
     IReadOnlyList ActInfoArray;                     // 表演列表
     IReadOnlyList CheckPointResultArray;            // ★ 检查点结果
     ObscuredSingleModeFestaNotUpParameterInfo NotUpParameterInfo;  // 未提升参数
@@ -1987,4 +1990,4 @@ public class WorkSingleModeChangeParameterInfoScenarioFesta {
 - `effect_type` 202 / 203 / 204 / 205 / 206 的语义（不是 `GainParameterType` 的标准值）
 - `condition_type=3` 的条件含义
 - `fusion_type` 1 与 2 的区别
-- `add_schedule_type` 如何决定建议加到哪个检查点
+- `add_schedule_type` 如何决定教诲加到哪个检查点
