@@ -1,0 +1,42 @@
+name: master-q5
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          def dump(cid):
+              cur.execute("SELECT [index],text FROM text_data WHERE category=75 AND [index]=?",(cid,))
+              r=cur.fetchone()
+              print("")
+              print("="*60)
+              print("CARD "+str(cid)+"  "+r[1])
+              cur.execute("SELECT rarity,effect_table_id,unique_effect_id,support_card_type,command_type,command_id FROM support_card_data WHERE id=?",(cid,))
+              c=cur.fetchone()
+              print("  rarity=R"+str(c[0])+" et="+str(c[1])+" ue="+str(c[2])+" card_type="+str(c[3])+" cmd="+str(c[4])+"/"+str(c[5]))
+              print("  -- effect_table --")
+              cur.execute("SELECT type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50 FROM support_card_effect_table WHERE id=? ORDER BY type",(c[1],))
+              names={1:"SpecialTag",2:"Motivation",3:"TrainingSpd",4:"TrainingSta",5:"TrainingPow",6:"TrainingGut",7:"TrainingWiz",8:"TrainingEffect",9:"InitSpd",10:"InitSta",11:"InitPow",12:"InitGut",13:"InitWiz",14:"InitEval",15:"RaceStatus",16:"RaceFan",17:"SkillTipsLv",18:"SkillTipsRate",19:"GoodTrainingRate",25:"EventRecover",26:"EventEffect",27:"FailRateDown",28:"HPCostDown",30:"SkillPtBonus",31:"WizRecover",32:"InitSkillPt"}
+              for e in cur.fetchall():
+                  nm=names.get(e[0], "type"+str(e[0]))
+                  print("    "+nm.ljust(18)+" "+str(e[1:]))
+              print("  -- unique_effect --")
+              cur.execute("SELECT lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4,idle_mode_sub_rate FROM support_card_unique_effect WHERE id=?",(c[2],))
+              for u in cur.fetchall():
+                  print("    lv="+str(u[0]))
+                  print("      A type="+str(u[1])+"  values="+str(u[2:7]))
+                  print("      B type="+str(u[7])+"  values="+str(u[8:13]))
+                  print("      idle_sub_rate="+str(u[13]))
+          for cid in [30326, 30269]: dump(cid)
+          PY
