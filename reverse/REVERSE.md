@@ -3971,3 +3971,145 @@ out/ui_full.tsv         25,771 个 bundle 元信息
 
 **资源提取不依赖对象表。** 直接从数据区扫「长度 + ASCII」模式即可。
 这绕开了对象表格式的难题，达成了实用目标。
+## 46. UI 复用与 3D 渲染研究
+
+### 46.1 ★ UI 可以完整复用（关键结论）
+
+**A2U 运行时位于 `Plugins.dll` 的 `AnimateToUnity` 命名空间。**
+
+```
+jp_decompiled/Plugins/AnimateToUnity/
+  147 个 .cs 文件
+  60,734 行
+```
+
+**基类关系（实证）**：
+```csharp
+// Namespace: AnimateToUnity
+public class AnScriptableObject : ScriptableObject      // Unity 原生
+public class AnMeshParameter : AnScriptableObject
+public class AnRootParameter : AnScriptableObject
+public class AnBase { AnRoot _root; Transform _transform; Color _currentColor; }
+```
+
+**含义**：
+| 项 | 结论 |
+|---|---|
+| A2U 资源格式 | 标准 Unity ScriptableObject / Prefab / AnimationClip |
+| A2U 运行时 | 现成 DLL，直接引用即可 |
+| 是否要重写 UI | **不需要** |
+| 需要做什么 | 建 Unity 工程 → 引用 Plugins.dll → 加载原版 UI Prefab |
+
+`Plugins` 下其他可用框架：
+```
+AnimateToUnity/   UI 框架
+DG/               DOTween 补间动画
+Spine/            2D 骨骼动画
+IK/               反向动力学（3D 用）
+Sweat/            汗水效果
+CodeStage/        ObscuredInt 反作弊
+LitJson/ SharpJson/  JSON
+```
+
+### 46.2 ★ 3D 动画是标准 Unity AnimationClip
+
+**实测样本**（6.7 MB bundle）：
+```
+路径: 3d/motion/live/body/son1091/anm_liv_son1091_2nd.a
+名称: anm_liv_son1091_2nd
+大小: 15,016,604 字节（SerializedFile）
+字符串数: 144
+```
+
+**骨骼层级完整可读**：
+```
+Position/Hip
+Position/Hip/Thigh_L
+Position/Hip/Thigh_L/Knee_L
+Position/Hip/Thigh_L/Knee_L/Ankle_L
+Position/Hip/Thigh_L/Knee_L/Ankle_L/Ankle_offset_L/Toe_L
+Position/Hip/Thigh_R
+Position/Hip/UpBody_Ctrl/Waist
+Position/Hip/UpBody_Ctrl/Waist/Spine
+Position/Hip/UpBody_Ctrl/Waist/Spine/Chest
+Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck
+Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head
+Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair0_C_00
+Position/Hip/UpBody_Ctrl/Waist/Spine/Chest/Neck/Head/Sp_He_Hair1_R_00
+```
+
+**骨骼命名规律**：
+| 名称 | 含义 |
+|---|---|
+| `Hip` | 骨盆根 |
+| `Thigh_L/R` | 大腿 |
+| `Knee_L/R` | 膝 |
+| `Ankle_L/R` | 踝 |
+| `Toe_L/R` | 脚趾 |
+| `UpBody_Ctrl` | 上半身控制 |
+| `Waist` / `Spine` / `Chest` / `Neck` / `Head` | 脊柱链 |
+| `Sp_He_Hair*` | 头发骨骼 |
+
+**这是标准 Unity 的 Avatar 骨骼命名，AnimationClip 可以直接用 Unity 原生机制加载。**
+
+### 46.3 三个动画的资源定位
+
+**① 3D 角色播放动画**
+```
+模型: 3d/chara/（797 个 pfb_ / ast_ / tex_）
+动画: 3d/motion/（15,201 个）
+  training      3,590
+  cutin         2,813
+  set           1,579
+  mini          1,118
+  event           782
+  raceresult      718
+  outgame         478
+  campaign        318
+  live            203
+  racemain         96
+```
+
+**② 育成内第一次胜利**
+```
+3d/motion/raceresult/body/chara/chr1003_00/anm_res_chr1003_001.a
+3d/motion/racemain/_default/anm_rac_typexx_overrunfinishorder_start.a
+```
+
+**③ 剧本结束动画**
+```
+3d/motion/live/body/son1091/anm_liv_son1091_2nd.a
+3d/motion/live/（203 个）
+live 配置（25 个）
+```
+
+### 46.4 需要自己研究的部分
+
+| 项 | 说明 | 难度 |
+|---|---|---|
+| **Mesh 解析** | 顶点/法线/UV/骨骼权重/索引 | 中（格式固定） |
+| **SkinnedMeshRenderer** | 蒙皮矩阵，标准算法 | 中 |
+| **AnimationClip 曲线** | 关键帧数据，格式固定 | 中 |
+| **Shader 转换** | Unity ShaderLab → GLSL | **最大不确定** |
+| **Prefab 层级** | GameObject/Transform 树 | 低 |
+| **材质** | Material 属性 → 渲染状态 | 中 |
+
+### 46.5 关键判断
+
+**UI 不用研究，直接复用。**
+**3D 需要研究，但走的都是标准 Unity 格式路线。**
+
+**最大的坎是 Shader。** 如果原版角色用的是自定义 Shader（人物皮肤 SSS、毛发、眼睛），
+转 GLSL 的工作量可能超过前面所有工作的总和。
+
+### 46.6 建议的技术路线
+
+```
+第1步（1周）：建 Unity 2022.3 工程，引用 Plugins.dll，加载一个 UI Prefab
+第2步（2周）：破 Mesh 格式，静态渲染一个角色（用 Unity 内置 Shader 兜底）
+第3步（1周）：破 AnimationClip，播放 raceresult 动画
+第4步（数周）：Shader 转换（逐个看原版 Shader）
+第5步（数周）：Live 多角色同步
+```
+
+**第 1 步就能验证整条路是否可行，且工作量最小。**
