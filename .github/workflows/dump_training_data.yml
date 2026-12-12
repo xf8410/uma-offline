@@ -1,0 +1,35 @@
+name: dump-training-data
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== single_mode_training 全部（按 command_id, level）===")
+          cur.execute("SELECT command_id,command_level,base_command_id,command_type,failure_rate,max_chara_num FROM single_mode_training ORDER BY command_id,command_level LIMIT 60")
+          for r in cur.fetchall():
+              print(f"  cmd={r[0]:>4} lv={r[1]} base={r[2]:>4} type={r[3]} fail={r[4]:>3}% maxChara={r[5]}")
+          print()
+          print("=== 失败率取值分布 ===")
+          cur.execute("SELECT failure_rate, COUNT(*) FROM single_mode_training GROUP BY failure_rate ORDER BY failure_rate")
+          for r in cur.fetchall(): print(f"  {r[0]:>3}%  ×{r[1]}")
+          print()
+          print("=== training_effect 样例 ===")
+          cur.execute("SELECT command_id,sub_id,result_state,target_type,effect_value,scenario_id FROM single_mode_training_effect ORDER BY command_id,result_state LIMIT 30")
+          for r in cur.fetchall(): print(f"  cmd={r[0]:>4} sub={r[1]} result={r[2]} target={r[3]} value={r[4]} scenario={r[5]}")
+          print()
+          print("=== result_state 分布 ===")
+          cur.execute("SELECT result_state, COUNT(*) FROM single_mode_training_effect GROUP BY result_state")
+          for r in cur.fetchall(): print(f"  result={r[0]}  ×{r[1]}")
+          PY
