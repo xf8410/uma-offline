@@ -1,0 +1,49 @@
+name: master-query
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch master
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          ls -lh *.lz4
+      - name: decompress lz4
+        run: |
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame,sys; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+          ls -lh master.mdb
+      - name: dump schema
+        run: |
+          python3 - <<PY
+          import sqlite3, json
+          db = sqlite3.connect("master.mdb")
+          cur = db.cursor()
+          cur.execute("SELECT name FROM sqlite_master WHERE type=\"table\" ORDER BY name")
+          tables = [r[0] for r in cur.fetchall()]
+          print("TOTAL TABLES:", len(tables))
+          hits = [t for t in tables if "support_card" in t or "unique" in t]
+          print("SUPPORT_CARD TABLES:")
+          for t in hits: print("  ", t)
+          out = {}
+          for t in hits:
+              cur.execute(f"PRAGMA table_info({t})")
+              cols = [c[1] for c in cur.fetchall()]
+              cur.execute(f"SELECT COUNT(*) FROM {t}")
+              n = cur.fetchone()[0]
+              out[t] = {"cols": cols, "rows": n}
+              print(f"\n== {t} ({n} rows) ==")
+              print("  cols:", ", ".join(cols))
+              cur.execute(f"SELECT * FROM {t} LIMIT 3")
+              for r in cur.fetchall(): print("  ", r)
+          open("schema.json","w").write(json.dumps(out, ensure_ascii=False, indent=1))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: master-schema
+          path: schema.json
