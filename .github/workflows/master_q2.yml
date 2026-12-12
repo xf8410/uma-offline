@@ -18,12 +18,12 @@ jobs:
           db=sqlite3.connect("master.mdb"); cur=db.cursor()
           print("== 用 index 关联测试 ==")
           for cid in [30299,30101,20012,10036]:
-              cur.execute("SELECT category,index,text FROM text_data WHERE index=?",(cid,))
+              cur.execute("SELECT category,index,text FROM text_data WHERE "index"=?",(cid,))
               for r in cur.fetchall(): print(f"  card={cid} -> cat={r[0]} idx={r[1]} text={r[2]}")
           print()
           print("== cat=76 用 index=卡id 逐个查（空中神宫）==")
           for cid in [10036,20012,20059,30101,30299]:
-              cur.execute("SELECT text FROM text_data WHERE category=76 AND index=?",(cid,))
+              cur.execute("SELECT text FROM text_data WHERE category=76 AND "index"=?",(cid,))
               t=cur.fetchone()
               print(f"  card={cid}: {t[0] if t else None}")
           print()
