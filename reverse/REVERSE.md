@@ -206,3 +206,138 @@ public class SingleModeChara {
 | 心情系数 `get_MotivationCoef` | 待反汇编 |
 | 五维属性具体增长公式 | `SingleModeCommandResult` 里应该有 |
 | 技能发动判定 | `SkillData`、`SkillTips` |
+
+## 7. 支援卡加成体系（SupportCardEffectTable）
+
+**这是支援卡全部加成的数据模型，33 种类型，每种 12 个等级档位。**
+
+```c
+public sealed class SupportCardEffectTable {
+    int Id;
+    int Type;        // SupportCardEffectType（0..32）
+
+    int Init;        // 初始值（0 破 / 1 级）
+    int LimitLv5;    // 5 级
+    int LimitLv10;
+    int LimitLv15;
+    int LimitLv20;
+    int LimitLv25;
+    int LimitLv30;
+    int LimitLv35;
+    int LimitLv40;
+    int LimitLv45;
+    int LimitLv50;   // 50 级（满破满级）
+
+    int GetValueEffect(SupportCardData cardData, int calcLevel);
+    int GetDefaultCalcValue(int lv);
+}
+```
+
+### 加成类型全表（SupportCardEffectType）
+
+| ID | 名称 | 中文 | 分类 |
+|---|---|---|---|
+| 0 | None | 无 | - |
+| 1 | SpecialTagEffectUp | 特色标签效果 | 特殊 |
+| 2 | MotivationUp | 心情效果 | 固有 |
+| 3 | TrainingSpeedUp | 速度训练加成 | **面板** |
+| 4 | TrainingStaminaUp | 耐力训练加成 | **面板** |
+| 5 | TrainingPowerUp | 力量训练加成 | **面板** |
+| 6 | TrainingGutzUp | 根性训练加成 | **面板** |
+| 7 | TrainingWizUp | 智力训练加成 | **面板** |
+| 8 | TrainingEffectUp | **训练效果加成** | **面板 ★** |
+| 9 | InitialSpeedUp | 初始速度 | 固有 |
+| 10 | InitialStaminaUp | 初始耐力 | 固有 |
+| 11 | InitialPowerUp | 初始力量 | 固有 |
+| 12 | InitialGutzUp | 初始根性 | 固有 |
+| 13 | InitialWizUp | 初始智力 | 固有 |
+| 14 | InitialEvaluationUp | 初始评价 | 固有 |
+| 15 | RaceStatusUp | 比赛属性加成 | 比赛 |
+| 16 | RaceFanUp | 比赛粉丝加成 | 比赛 |
+| 17 | SkillTipsLvUp | 技能提示等级 | 技能 |
+| 18 | SkillTipsEventRateUp | 技能提示事件率 | 技能 |
+| 19 | GoodTrainingRateUp | **好训练发生率（得意率）** | **面板 ★** |
+| 20 | SpeedLimitUp | 速度上限 | 上限 |
+| 21 | StaminaLimitUp | 耐力上限 | 上限 |
+| 22 | PowerLimitUp | 力量上限 | 上限 |
+| 23 | GutzLimitUp | 根性上限 | 上限 |
+| 24 | WizLimitUp | 智力上限 | 上限 |
+| 25 | EventRecoveryAmountUp | 事件回复量 | 事件 |
+| 26 | EventEffectUp | 事件效果 | 事件 |
+| 27 | TrainingFailureRateDown | **训练失败率下降** | **面板 ★** |
+| 28 | TrainingHPConsumptionDown | 训练体力消耗下降 | 面板 |
+| 29 | MinigameEffectUp | 小游戏效果 | 特殊 |
+| 30 | SkillPointBonus | **技能点加成** | 特殊 ★ |
+| 31 | WizRecoveryUp | 智力回复 | 特殊 |
+| 32 | InitialSkillPointUp | 初始技能点 | 固有 |
+
+### 分组（SupportCardEffectGroup）
+
+`SupportCardEffectGroup` 枚举存在，用于把 33 种效果归到不同展示分组（具体值待反汇编）。
+
+### 待破解
+
+- [ ] `GetDefaultCalcValue(int lv)` 的插值算法（是线性？分段？）
+- [ ] `GetValueEffect(cardData, calcLevel)` 的完整逻辑（是否含突破加成）
+- [ ] 支援卡「得意率」如何转成实际概率
+- [ ] 多个支援卡的同类型加成是相加还是相乘
+
+## 8. 训练执行与成败判定
+
+已定位方法（`ExecTrainingBase` 等）：
+
+```
+ExecTraining(TrainingCommandId, Action<int,int> onSuccess)
+ExecTrainingBase(TrainingCommandId, Action<int,int> onSuccess)
+ExecOnsenAssistant(TrainingCommandId, Action<int,int> onSuccess)   // 温泉
+SendExecCommand(TrainingCommandId, Action<int,int> onSuccess)
+SendShimaTrainingExec(Action<int,int> onSuccess)                    // 岛育成
+```
+
+**成败判定流程（推断）**：
+1. 取 `TrainingCommandEntity.failureRate`（master 表基础值）
+2. 减去绿技能效果 × 2（已破解，见第 2 节）
+3. 减去支援卡 `TrainingFailureRateDown`(27) 加成
+4. 用 `UnityEngine.Random.Range(0, 100)` 比对
+5. `< failureRate` → 失败（掉属性 + 体力）
+
+**待验证**：第 3、4 步的具体实现。
+
+## 9. 数值混淆（ObscuredInt）
+
+部分数值（如 `SingleModeParamsIncDecInfoData`）用 `ObscuredInt` 包装：
+
+```c
+class SingleModeParamsIncDecInfoData {
+    ObscuredInt TargetType;  // 属性类型
+    ObscuredInt Value;       // 增量
+}
+```
+
+`ObscuredInt` 来自 **CodeStage Anti-Cheat Toolkit**（第三方插件），原理：
+
+```c
+struct ObscuredInt {
+    int currentCryptoKey;
+    int hiddenValue;       // = realValue ^ currentCryptoKey
+    bool inited;
+    int fakeValue;         // 校验用
+}
+```
+
+**可还原**：只要读到 `currentCryptoKey` 和 `hiddenValue`，XOR 即得真值。
+
+## 10. 训练增益结构
+
+```c
+class TrainingGainParameterEntity {
+    ParameterType ParameterType;  // 速度/耐力/力量/根性/智力
+    int Value;                    // 增益量
+}
+```
+
+支援卡加成 → 训练增益的转换在：
+```
+GetTrainingGainBonusParameterList(TrainingCommandId)   // 取加成列表
+SetChangeValue(gainParameter, gainBonusParameter, cmd) // 基础 + 加成合并
+```
