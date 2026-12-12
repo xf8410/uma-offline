@@ -23,24 +23,31 @@ jobs:
           import sqlite3, json
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
-          cur.execute("SELECT name FROM sqlite_master WHERE type=\"table\" ORDER BY name")
-          tables = [r[0] for r in cur.fetchall()]
-          print("TOTAL TABLES:", len(tables))
-          hits = [t for t in tables if "support_card" in t or "unique" in t]
-          print("SUPPORT_CARD TABLES:")
-          for t in hits: print("  ", t)
+          TARGET = ["support_card_data","support_card_effect_table","support_card_unique_effect",
+                    "support_card_effect_filter","support_card_effect_filter_group",
+                    "support_card_level","support_card_limit","support_card_limit_break",
+                    "support_card_group","support_card_team_score_bonus"]
           out = {}
-          for t in hits:
-              cur.execute(f"PRAGMA table_info({t})")
-              cols = [c[1] for c in cur.fetchall()]
-              cur.execute(f"SELECT COUNT(*) FROM {t}")
-              n = cur.fetchone()[0]
-              out[t] = {"cols": cols, "rows": n}
-              print(f"\n== {t} ({n} rows) ==")
-              print("  cols:", ", ".join(cols))
-              cur.execute(f"SELECT * FROM {t} LIMIT 3")
-              for r in cur.fetchall(): print("  ", r)
+          for t in TARGET:
+              try:
+                  cur.execute(f"PRAGMA table_info({t})")
+                  cols = [(c[1], c[2]) for c in cur.fetchall()]
+                  cur.execute(f"SELECT COUNT(*) FROM {t}")
+                  n = cur.fetchone()[0]
+                  cur.execute(f"SELECT * FROM {t} LIMIT 2")
+                  sample = cur.fetchall()
+                  out[t] = {"cols": cols, "rows": n}
+                  print(f"\n===== {t}  ({n} rows) =====")
+                  print("  COLUMNS:", ", ".join(f"{a}:{b}" for a,b in cols))
+                  for r in sample: print("  SAMPLE:", r)
+              except Exception as e:
+                  print(f"\n===== {t}  ERROR: {e}")
           open("schema.json","w").write(json.dumps(out, ensure_ascii=False, indent=1))
+          # 额外：找神鹰/福来/波旁的卡 id
+          print("\n===== 找卡（按名字不好查，先看 effect_table 的类型分布）=====")
+          if "support_card_effect_table" in out:
+              cur.execute("SELECT type, COUNT(*) FROM support_card_effect_table GROUP BY type ORDER BY type")
+              for r in cur.fetchall(): print("  type", r[0], "->", r[1], "rows")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
