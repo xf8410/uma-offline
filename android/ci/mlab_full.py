@@ -52,20 +52,22 @@ class Elf:
 def parse_methods(dump_path):
     """从 dump.cs 解析 (type, name, rva)。
 
-    顺序很重要：**先判 RVA 行**（RVA 行本身以 // 开头），
-    再处理签名行。签名可能出现在 RVA 之前或之后。
+    dump.cs 的格式是 **RVA 行在前、方法签名在后**：
+        // RVA: 0x9ef2fa0 VA: 0x76e9838fa0
+        public static Int32 GetTrainingFailureRateIgnoreCharaEffect(...) { }
+
+    所以不能在遇到 RVA 时立刻绑定名字（那会绑到上一个方法），
+    而要先把 RVA 挂起，等下一个签名行出现时再配对。
     """
     out = []
     cur_type = "?"
-    pending_name = None
+    pending_rva = None
     with open(dump_path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
-            # 1) 先判 RVA（这行以 // 开头，不能先被注释过滤掉）
+            # 1) RVA 行（以 // 开头，必须先判）
             m = RE_RVA.search(line)
             if m:
-                rva = int(m.group(1), 16)
-                out.append([cur_type, pending_name or "?", rva])
-                pending_name = None
+                pending_rva = int(m.group(1), 16)
                 continue
 
             st = line.strip()
@@ -76,15 +78,16 @@ def parse_methods(dump_path):
             mt = RE_TYPE.match(line)
             if mt:
                 cur_type = mt.group(2)
-                pending_name = None
+                pending_rva = None
                 continue
 
-            # 3) 签名候选
+            # 3) 签名行 —— 若前面挂着 RVA，就在这里配对
             if "(" in st and ("{ }" in st or st.endswith("{")):
                 head = st.split("(")[0]
-                nm = head.strip().split()[-1] if head.strip() else ""
-                if nm:
-                    pending_name = nm
+                nm = head.strip().split()[-1] if head.strip() else "?"
+                if pending_rva is not None:
+                    out.append([cur_type, nm, pending_rva])
+                    pending_rva = None
     return out
 
 
