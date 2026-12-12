@@ -1,0 +1,40 @@
+name: find-33-41
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== A. cat=151 的最大 index ===")
+          cur.execute("SELECT MIN([index]),MAX([index]),COUNT(*) FROM text_data WHERE category=151")
+          print("  ",cur.fetchone())
+          print()
+          print("=== B. 含 ヒント 的所有文本（分 category）===")
+          cur.execute("SELECT category,COUNT(*) FROM text_data WHERE text LIKE ? GROUP BY category ORDER BY category",("%ヒント%",))
+          for r in cur.fetchall(): print(f"  cat={r[0]:>4}  {r[1]} 条")
+          print()
+          print("=== C. 精确「ヒント」条目（短文本，疑似词条名）===")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE text LIKE ? AND LENGTH(text)<20 ORDER BY category,[index]",("%ヒント%",))
+          for r in cur.fetchall(): print(f"  cat={r[0]:>4} idx={r[1]:>4}  {r[2]}")
+          print()
+          print("=== D. 参数里出现 33/41 的卡 + 描述 ===")
+          cur.execute("""SELECT u.id,u.value_0,u.value_0_1,u.value_0_2,u.value_0_3,u.value_0_4,t1.text
+                         FROM support_card_unique_effect u
+                         LEFT JOIN text_data t1 ON t1.category=155 AND t1.[index]=u.id
+                         WHERE u.value_0_2 IN (33,41) OR u.value_0_3 IN (33,41) OR u.value_0_4 IN (33,41) OR u.value_0_1 IN (33,41)""")
+          for r in cur.fetchall():
+              d=(r[6] or "").replace("\n"," / ")[:120]
+              print(f"  id={r[0]} v=[{r[1]},{r[2]},{r[3]},{r[4]},{r[5]}]")
+              print(f"     {d}")
+          PY
