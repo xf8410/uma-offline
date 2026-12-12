@@ -2702,3 +2702,147 @@ SingleModeMainViewClickedSummerOutingButtonState   // 夏季外出
 | C. 极简 UI | 只做必要的文本/按钮，不做动效 | 小（但不像原作） |
 
 **目前倾向 B**：A2U 运行时太复杂，UGUI 重画可控。
+## 33. 自研 Unity 资源解析器（不依赖 Unity 引擎）
+
+> 目标：不捆绑 Unity，自己解析原版 AssetBundle 并在手机上渲染。
+> 本文记录已打通的底层格式。
+
+### 33.1 已实现的工具
+
+```
+tools/lz4block.js    LZ4 block 解码器（无 frame 头，Unity 用这种）
+tools/lz4dec.js      LZ4 frame 解码器（用于 master.mdb.lz4）
+tools/unityfs.js     UnityFS (AssetBundle) 解析器
+```
+
+### 33.2 UnityFS 格式（formatVersion 8，Unity 2022）
+
+**头部**：
+```
+signature              "UnityFS\0"
+formatVersion          uint32   = 8
+unityVersion           cstring  = "5.x.x"
+unityRevision          cstring  = "2022.3.62f2"
+size                   int64
+compressedBlocksInfoSize   uint32
+uncompressedBlocksInfoSize uint32
+flags                  uint32
+```
+
+**flags 位定义**：
+```
+0x3F   compressionType   (0=none 1=lzma 2=lz4 3=lz4hc)
+0x40   BlocksAndDirectoryInfoCombined
+0x80   BlocksInfoAtTheEnd
+0x100  OldWebPluginCompatibility
+0x200  BlockInfoNeedPaddingAtStart   ★
+```
+
+**实测样本**（ui_statusbox.bundle）：
+```
+size = 329636
+cib = 129   uib = 233
+flags = 0x243  →  lz4hc + OldWebPluginCompat + NeedPaddingAtStart
+```
+
+### 33.3 ★ 三个踩过的坑
+
+**坑 1：字符串长度数错**
+```
+"2022.3.62f2" 是 10 个字符，加 \0 共 11 字节（不是 13）
+数错会导致后续所有偏移都偏 2 字节
+```
+
+**坑 2：BlockInfoNeedPaddingAtStart (0x200)**
+```
+blocksInfo 数据起点要 16 字节对齐
+对齐前 pos=50 → 对齐后 64
+```
+
+**坑 3：块之间不做对齐**
+```
+对齐只作用于「起始」，block 与 block 之间是连续的
+给每块后都对齐会导致末尾 block 读取越界（实测差 158 字节）
+```
+
+### 33.4 blocksInfo 结构（解压后）
+
+```
+[16 字节 padding]      ← BlockInfoNeedPaddingAtStart 造成
+blockCount       uint32
+每个 block:
+  uncompressedSize  uint32
+  compressedSize    uint32
+  flags             uint16
+nodeCount        uint32
+每个 node:
+  offset           int64
+  size             int64
+  flags            uint32
+  path             cstring
+```
+
+**实测样本**：
+```
+blockCount = 9
+block0: 131072 / 35878  flags=0x3
+block1: 131072 / 2521   flags=0x3
+block2: 131072 / 533    flags=0x3
+block3: 131072 / 533    flags=0x3
+block4: 131072 / 68675  flags=0x3
+block5: 131072 / 90835  flags=0x3
+block6: 131072 / 81493  flags=0x3
+block7: 131072 / 41335  flags=0x3
+block8:  29423 / 7625   flags=0x3
+总解压 = 1,077,999 字节
+
+nodeCount = 2
+  CAB-26bc6a4a165198334a5c02ed993fa00c         offset=0       size=142287  flags=0x4
+  CAB-26bc6a4a165198334a5c02ed993fa00c.resS    offset=142287  size=935712  flags=0x0
+```
+
+**解析完全闭环**：142287 + 935712 = 1,077,999 = 总解压量 ✓
+
+### 33.5 SerializedFile 头部（version 22）
+
+**实测**（CAB-26bc6a4a165198334a5c02ed993fa00c，142,287 字节）：
+```
+偏移  8-11:  00 00 00 16              version = 22
+偏移 12-19:  00 00 00 00 00 00 96 0d  dataOffset = 0x960d = 38413
+偏移 20-23:  00 00 00 00              endianness = 0 (little)
+偏移 24-27:  00 02 2b cf              = 0x22bcf = 142,287 ← fileSize ✓
+偏移 48:     "2022.3.62f2\0"          unityVersion
+偏移 60:     09 00 00 00              targetPlatform = 9 (Android)
+偏移 64:     01                       typeTreeEnabled = 1 ★
+偏移 65-68:  08 00 00 00              typeCount = 8
+```
+
+**`typeTreeEnabled = 1` 是关键**：
+类型树完整，意味着所有对象结构都能自解析，不依赖硬编码的 Unity 版本表。
+
+### 33.6 整体架构（自研引擎的方向）
+
+```
+AssetBundle (UnityFS)
+    ↓ tools/unityfs.js  ✅ 已实现
+SerializedFile + resS
+    ↓ SerializedFile 解析器            ⏳ 下一步
+对象列表（Texture2D / Mesh / Material / Shader / TextAsset / MonoScript...）
+    ↓ 各类型专用解码器
+GPU 上传 / 渲染                       ⏳
+```
+
+### 33.7 为什么这条路可行
+
+| 优势 | 说明 |
+|---|---|
+| 格式开放 | UnityFS 是公开格式，已在实测中完全解开 |
+| 类型树完整 | `typeTreeEnabled=1`，不需要按 Unity 版本硬编码字段表 |
+| 资源齐全 | 55 GiB CDN 已下载，含全部 UI/模型/音频 |
+| 不捆绑 | 全程自写 JS/Kotlin，不引入 Unity 运行时 |
+
+| 风险 | 说明 |
+|---|---|
+| Shader 迁移 | 原版是 Unity Shader，需转成 glsl / SPIR-V |
+| 动画系统 | Unity 的 Animator/Mecanim 要自研等价物 |
+| 工作量 | 相当于做一个迷你引擎的加载层 |
