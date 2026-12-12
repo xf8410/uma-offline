@@ -1,0 +1,28 @@
+name: meta-literals
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: get so + metadata
+        run: |
+          B=https://github.com/xf8410/uma-offline/releases/download/unitylibs-v1
+          for i in 00 01 02 03 04 05; do curl -sL "$B/ul-part$i" -o "ul-part$i"; done
+          cat ul-part* > u.tgz
+          mkdir -p so && tar -xzf u.tgz -C so || true
+          ls -lh so/
+      - name: find metadata
+        run: |
+          find . -name "global-metadata.dat" -o -name "*.dat" | head -10
+          find . -maxdepth 2 -type f -size +20M | head -10
+      - name: parse literals
+        run: |
+          META=$(find . -name "global-metadata.dat" | head -1)
+          echo "meta=$META"
+          if [ -z "$META" ]; then echo "!! 没有 metadata"; exit 0; fi
+          python3 android/ci/mlab_strings.py "$META" "support_card_unique_effect" 2>&1 | head -40
+          echo ""
+          python3 android/ci/mlab_strings.py "$META" "type_0" 2>&1 | head -40
