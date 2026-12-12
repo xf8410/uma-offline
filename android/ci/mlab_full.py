@@ -50,25 +50,39 @@ class Elf:
 
 
 def parse_methods(dump_path):
-    """从 dump.cs 解析 (type, name, rva)"""
+    """从 dump.cs 解析 (type, name, rva)。
+    不依赖方法签名格式：每个 RVA 必定属于前一条方法签名行。
+    策略：滑动窗口，记下最近一条「像签名」的行，遇到 RVA 就绑定。
+    """
     out = []
     cur_type = "?"
-    pending = None
+    last_sig = None
     with open(dump_path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
+            # 类型声明
             m = RE_TYPE.match(line)
             if m:
                 cur_type = m.group(2)
+                last_sig = None
                 continue
-            m = RE_SIG_START.match(line)
-            if m:
-                pending = m.group(1)
+            # 任何以 tab 开头且含 "(" 且以 "{ }" 或 "{" 结尾的行，视为签名候选
+            st = line.strip()
+            if st.startswith("//") or not st:
                 continue
+            if "(" in st and ("{ }" in st or st.endswith("{")):
+                # 提取方法名：括号前的最后一个标识符
+                head = st.split("(")[0]
+                parts = head.replace(">", "> ").split()
+                if parts:
+                    nm = parts[-1].strip()
+                    if nm and not nm.startswith("//"):
+                        last_sig = nm
+            # RVA 行
             m = RE_RVA.search(line)
-            if m and pending:
+            if m:
                 rva = int(m.group(1), 16)
-                out.append((cur_type, pending, rva))
-                pending = None
+                out.append((cur_type, last_sig or "?", rva))
+                last_sig = None
     return out
 
 
