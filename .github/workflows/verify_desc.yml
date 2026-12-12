@@ -1,0 +1,42 @@
+name: verify-desc
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: verify
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== type_0=101 的卡：参数 vs 官方描述 ===")
+          cur.execute("""SELECT u.id,u.value_0,u.value_0_1,u.value_0_2,u.value_0_3,u.value_0_4,
+                                t2.text AS descr
+                         FROM support_card_unique_effect u
+                         LEFT JOIN text_data t2 ON t2.category=155 AND t2.[index]=u.id
+                         WHERE u.type_0=101 ORDER BY u.id LIMIT 25""")
+          for r in cur.fetchall():
+              d=(r[6] or "").replace("\n"," / ")
+              print(f"id={r[0]} v=[{r[1]},{r[2]},{r[3]},{r[4]},{r[5]}]")
+              print(f"   {d[:150]}")
+          print()
+          print("=== 描述里提到 80 / 100 的比例 ===")
+          cur.execute("""SELECT u.value_0, t2.text FROM support_card_unique_effect u
+                         LEFT JOIN text_data t2 ON t2.category=155 AND t2.[index]=u.id
+                         WHERE u.type_0=101""")
+          tot=0; has80=0; has100=0; hasNone=0
+          for v0,d in cur.fetchall():
+              tot+=1
+              d=d or ""
+              if "80" in d: has80+=1
+              if "100" in d: has100+=1
+              if ("80" not in d) and ("100" not in d) and ("60" not in d): hasNone+=1
+          print(f"  总数={tot}  含80={has80}  含100={has100}  都不含={hasNone}")
+          PY
