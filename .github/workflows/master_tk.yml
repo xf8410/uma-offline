@@ -1,0 +1,39 @@
+name: master-tk
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          cid=30257
+          cur.execute("SELECT [index],text FROM text_data WHERE category=75 AND [index]=?",(cid,))
+          print("CARD:", cur.fetchone())
+          print()
+          print("== 全部文本分类里关于这张卡的内容 ==")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE [index]=? ORDER BY category",(cid,))
+          for r in cur.fetchall(): print("  cat="+str(r[0])+" : "+r[2][:150])
+          print()
+          print("== effect_table ==")
+          cur.execute("SELECT type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50 FROM support_card_effect_table WHERE id=?",(cid,))
+          names={1:"SpecialTag",2:"Motivation",3:"TrainingSpd",4:"TrainingSta",5:"TrainingPow",6:"TrainingGut",7:"TrainingWiz",8:"TrainingEffect",9:"InitSpd",10:"InitSta",11:"InitPow",12:"InitGut",13:"InitWiz",14:"InitEval",15:"RaceStatus",16:"RaceFan",17:"SkillTipsLv",18:"SkillTipsRate",19:"GoodTrainingRate",25:"EventRecover",26:"EventEffect",27:"FailRateDown",28:"HPCostDown",30:"SkillPtBonus",31:"WizRecover",32:"InitSkillPt"}
+          for e in cur.fetchall(): print("  "+names.get(e[0],"type"+str(e[0])).ljust(18)+" "+str(e[1:]))
+          print()
+          print("== unique_effect ==")
+          cur.execute("SELECT lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4,idle_mode_sub_rate FROM support_card_unique_effect WHERE id=?",(cid,))
+          for u in cur.fetchall(): print("  ",u)
+          print()
+          print("== 搜全库文本里含 得意 的（可能含固有说明）==")
+          cur.execute("SELECT category,[index],text FROM text_data WHERE text LIKE ? LIMIT 20",("%得意%",))
+          for r in cur.fetchall(): print("  cat="+str(r[0])+" idx="+str(r[1])+" : "+r[2][:90])
+          PY
