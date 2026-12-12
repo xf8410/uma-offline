@@ -1386,3 +1386,175 @@ TrainingType:  Turf=0  Pool=1  Dirt=2  Slope=3  Study=4
 CommandId:     101     105     102     103     106
 ```
 必须按**枚举名**对齐，不能按数字顺序。
+## 23. 比赛结算与训练加成（两个子代理的独立复核）
+
+> 本节结论来自独立分析员复核，含对前文的**两处重要纠正**。
+
+### 23.1 ★ 纠正一：asm 方法名错位一格（工具 bug）
+
+**现象**：汇编文件 `#### 名字 RVA=0x...` 的块头名字比实际代码晚一个方法。
+
+```
+#### RaceParameter.?          RVA=0x7480b08   → 实际是 ldr w0（getter）
+#### RaceParameter.get_RawSpeed  RVA=0x7480b10   → 实际是 str w1（setter）
+```
+
+**根因**：`dump.cs` 的格式是 **RVA 行在前、签名行在后**：
+```
+// RVA: 0x9ef2fa0 VA: 0x76e9838fa0
+public static Int32 GetTrainingFailureRateIgnoreCharaEffect(...) { }
+```
+旧版 `mlab_full.py` 在遇到 RVA 时立刻绑定名字，结果绑到了**上一个**方法。
+
+**修复**：RVA 先挂起，等下一个签名行出现再配对。已重跑全量反汇编。
+
+> ⚠️ 在此之前所有「按方法名定位代码」的结论，都应改为**按 RVA** 验证。
+
+### 23.2 ★ 纠正二：RaceParameter 的 RVA 映射
+
+| RVA | 真实方法 |
+|---|---|
+| 0x7480bc8 | `.ctor(speed, stamina, pow, guts, wiz, motivation, teamRank)` |
+| 0x7480d84 | `AdjustRawStatus(float)` |
+| 0x7480db0 | `GetTeamRankStatusBonus(int)` |
+| **0x7480dd0** | **`GetMotivationCoef(Motivation)`** ← 查表 |
+| **0x7480ed4** | **`AdjustByMotivation(float baseParam, float coef)`** ← 做乘法 |
+
+### 23.3 心情系数的真实用法
+
+`RaceParameter` 字段：
+```
+0x10~0x20  RawSpeed/RawStamina/RawPow/RawGuts/RawWiz  (int)
+0x24~0x34  BaseSpeed/.../BaseWiz                        (float)
+0x38       Motivation (enum)
+0x3c       MotivationCoef (float)
+```
+
+构造函数里的循环：
+```c
+coef = GetMotivationCoef(motivation);        // 查 race_motivation_rate
+for (每个属性) {
+    base = AdjustRawStatus(raw) + teamRankBonus;
+    base = AdjustByMotivation(base, coef);   // fmul base × coef
+}
+```
+
+**心情系数同时乘进 5 项 Base 属性**，不是只乘速度。
+
+**但**：`RaceParameter` 全工程唯一构造点是 `HorseData..ctor`（RVA 0x3CE4E80），
+也就是说——**这个系数只用于客户端本地比赛模拟（3D 演出/名次演算），不参与育成结算**。
+育成名次和奖励全由服务端下发（RaceEnd 请求里连名次都不上报）。
+
+### 23.4 育成内比赛的三段协议
+
+```
+报名 SingleModeRaceEntryRequest  { program_id, current_turn }
+  ← { chara_info, home_info, race_start_info, unchecked_event_array, ura_data_set }
+
+起跑 SingleModeRaceStartRequest  { is_short, current_turn }
+  ← { race_start_info, race_scenario }
+
+结算 SingleModeRaceEndRequest    { current_turn, exec_auto_play_plan_id }   ← 只有两个 int！
+  ← 12 个字段（race_reward_info / chara_info / race_history / win_saddle_id_array / ...）
+```
+
+**客户端不上报名次、胜负、时间** —— 结算完全由服务端决定。
+
+### 23.5 比赛结算包结构（CharaRaceReward）
+
+```csharp
+public class CharaRaceReward {
+    int result_rank;              // 0x10  名次
+    int result_time;              // 0x14  完赛时间
+    RaceRewardData[] race_reward;              // 0x18  基础奖励
+    RaceRewardData[] race_reward_bonus;        // 0x20  加成奖励
+    RaceRewardData[] race_reward_plus_bonus;   // 0x28  追加奖励
+    RaceRewardData[] race_reward_bonus_win;    // 0x30  胜利奖励（赢才有）
+    RaceRewardLimitData[] race_reward_limit;   // 0x38
+    int gained_fans;              // 0x40  本场粉丝
+    int[] campaign_id_array;      // 0x48
+    int[] subscription_effect_id_array;  // 0x50
+}
+```
+
+### 23.6 ★ sub_id 的真实语义
+
+**不是大成功，不是友情训练，是「命令变体号」。**
+
+```
+sub_id=1  → 826 条（默认）
+sub_id=2  →  30 条 = 15 剧本 × 2 效果，全挂在 command_id=303
+sub_id=3  →  30 条 = 同上
+```
+
+`303` = `TrainingCommandId.Outing3`（お出かけ第 3 项）：
+```
+sub=2: Hp +20, Motivation +1
+sub=3: Hp +10, Motivation +1
+```
+
+**客户端根本没有按 sub_id 查询的访问器**（`MasterSingleModeTrainingEffect` 只有 Get / GetWithCommandIdAndResultState / GetListWithCommandIdAndResultState / GetListWithCommandIdOnSuccess）。
+
+### 23.7 ★ result_state=1 是「失败」
+
+```csharp
+public enum TrainingResultType {
+    None = 0,
+    Failure = 1,     // ← result_state=1
+    Success = 2,     // ← 857 条主体
+    Sabori = 10,     // サボり（偷懒）
+}
+```
+
+**29 条失败行的特征**：
+- 全部是**智力型第 5 号命令**（106/605/906/1105/3605/5105）
+- 每个剧本恰好一条
+- 效果只有 `target=10 (Hp)` **正值 +5**（1105 是 +6）
+
+**为什么是正数**：智力练习本身不消耗体力、还回体力，所以「失败」时唯一保留的效果就是这个回体力。
+其余四个训练（101/102/103/105）在表里**没有** result_state=1 行——它们的失败结算在服务端。
+
+### 23.8 ★ 训练加成叠加：客户端完全没有公式
+
+**六条独立证据**：
+1. 训练预览数值来自服务端 turn 响应（`WorkSingleModeHomeInfo.ApplyScenarioCommandInfo`）
+2. `TurnInfo` 构造入参就是网络 DTO（`Obscured*CommandInfo`，走 `ObscuredInt.op_Implicit`）
+3. 基础值与加成值是**两条平行通道**：
+   ```csharp
+   Dictionary<int, ParamsIncDecInfo> ParamIncDecInfoDic;       // 0x48 基础
+   Dictionary<int, ParamsIncDecInfo> BonusParamIncDecInfoDic;  // 0x50 加成
+   ```
+4. 逐张支援卡的加成贡献也是服务端下发（`ObscuredSingleModeGainParameterInfo.GainPartnerSupportEffectArray`）
+5. 训练执行是服务端命令（`SendExecCommand(1, trainingCommandId, ...)`）
+6. master 表在客户端只做 UI 判据（`get_IsTrainingGainTargetParameter` 判断属性是否高亮）
+
+**通用五训练的 `TrainingGainBonusParameterList` 在代码里直接被建成空 List**：
+```csharp
+// SingleModeTrainingCommandListRepository._Get_b__0_0
+obj56 + 0x30 = new List();   // ← 空列表
+```
+只有**温泉 / 岛**两个剧本自己实现了 `GetTrainingGainBonusParameterList`。
+
+### 23.9 客户端唯一存在的合并规则
+
+`WorkSingleModeData.TurnInfo.ApplyParamsIncDecInfo(paramType, value)`：
+```
+if paramType == 10 (Hp):
+    累加到已有条目        // Hp 是加算
+else:
+    覆盖已有值（后写胜）  // 其余属性是覆盖
+```
+这条路径用于道具/临时效果的**回合内显示刷新**，不是权威结算。
+
+### 23.10 比赛相关的表
+
+| 表 | 关键字段 | 作用 |
+|---|---|---|
+| `single_mode_program` | RacePermission / Month / Half / NeedFanCount / FanSetId / RewardSetId | 可选比赛总表 |
+| `single_mode_fan_count` | FanSetId / Order / FanCount | 按名次给粉丝 |
+| `single_mode_reward_set` | OrderMin / OrderMax / RewardType / Bonus | 按名次区间给奖励 |
+| `single_mode_arc_win_pt` | OrderMin / OrderMax / PointNum | Arc 剧本按名次给 PT |
+| `race_motivation_rate` | Id / MotivationRate | 心情系数 9600~10400 |
+
+**「铁心的挑战者」**：在 dump.cs 全类型、全部 .cs、meta db 里搜 `鉄心/挑戦者/チャレンジャー` 均 0 命中，
+**怀疑是中文社区俗称**。需要日文原名或 support_card_id 才能定位。
