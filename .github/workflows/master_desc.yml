@@ -1,0 +1,46 @@
+name: master-desc
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: dump
+        run: |
+          python3 - <<PY
+          import sqlite3, json
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          cur.execute("""SELECT u.id, u.lv, u.type_0,u.value_0,u.value_0_1,u.value_0_2,u.value_0_3,u.value_0_4,
+                                u.type_1,u.value_1,u.value_1_1,u.value_1_2,u.value_1_3,u.value_1_4,
+                                u.idle_mode_sub_rate,
+                                t1.text AS desc_text, t2.text AS name_text
+                         FROM support_card_unique_effect u
+                         LEFT JOIN text_data t1 ON t1.category=155 AND t1.[index]=u.id
+                         LEFT JOIN text_data t2 ON t2.category=150 AND t2.[index]=u.id
+                         ORDER BY u.id""")
+          rows=[list(r) for r in cur.fetchall()]
+          open("desc.json","w").write(json.dumps(rows, ensure_ascii=False))
+          print("rows:",len(rows))
+          print()
+          print("== 按 type_0 分组，每组的描述样本 ==")
+          from collections import defaultdict
+          g=defaultdict(list)
+          for r in rows: g[r[2]].append(r)
+          for t in sorted(g):
+              rs=g[t]
+              print("type="+str(t)+"  x"+str(len(rs)))
+              for r in rs[:3]:
+                  print("    ["+str(r[0])+"] "+str(r[15])+"  v=("+str(r[3])+","+str(r[4])+","+str(r[5])+","+str(r[6])+","+str(r[7])+")")
+                  print("       desc: "+str(r[14]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desc-json
+          path: desc.json
