@@ -1,0 +1,34 @@
+name: check-result-state
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== result_state=1 的全部记录 ===")
+          cur.execute("SELECT command_id,sub_id,target_type,effect_value,scenario_id FROM single_mode_training_effect WHERE result_state=1 ORDER BY command_id")
+          for r in cur.fetchall(): print(f"  cmd={r[0]:>4} sub={r[1]} target={r[2]:>2} value={r[3]:>4} scenario={r[4]}")
+          print()
+          print("=== 五个训练的完整对照（scenario=1, result=2）===")
+          for cmd,name in [(101,"Turf/速度"),(105,"Pool/耐力"),(102,"Dirt/力量"),(103,"Slope/根性"),(106,"Study/智力")]:
+              print(f"\n--- {name} (cmd={cmd}) ---")
+              cur.execute("SELECT target_type,effect_value FROM single_mode_training_effect WHERE command_id=? AND scenario_id=1 AND result_state=2 ORDER BY target_type",(cmd,))
+              for r in cur.fetchall():
+                  tname={1:"Speed",2:"Stamina",3:"Power",4:"Guts",5:"Wiz",10:"Hp",30:"SP"}.get(r[0],f"t{r[0]}")
+                  print(f"    {tname:<8} {r[1]:>+4}")
+          print()
+          print("=== sub_id=2/3 的样本 ===")
+          cur.execute("SELECT command_id,sub_id,result_state,target_type,effect_value,scenario_id FROM single_mode_training_effect WHERE sub_id IN (2,3) LIMIT 12")
+          for r in cur.fetchall(): print(f"  cmd={r[0]} sub={r[1]} result={r[2]} target={r[3]} value={r[4]} scenario={r[5]}")
+          PY
