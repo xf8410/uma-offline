@@ -1879,6 +1879,8 @@ act_type 1~5  →  command_id 5101~5105
 
 ### 26.5 教诲系统（single_mode_15_advice）
 
+> ⚠️ **本节已由 §31 取代**，§31 重新组织了三个表的关系并消除歧义。以下保留作历史记录。
+
 > **术语校正**：`advice` 的官方中文名是「**教诲**」，不是「建议」。
 > 代码里的 `FusionAdvice` 就是「融合教诲」。
 
@@ -1900,6 +1902,8 @@ id    | fusion_type | add_schedule_type
 **两种融合类型：`fusion_type=1`（101~501）和 `fusion_type=2`（601~1001）。**
 
 ### 26.6 教诲效果（single_mode_15_advice_effect，153 行）
+
+> ⚠️ **本节已由 §31.3 取代**。
 
 结构：`id, advice_id, level, condition_type, condition_value, effect_type, effect_value_1~4`
 
@@ -1925,6 +1929,8 @@ level | type=13 (value_4) | type=16 (value_2, value_4)
 **`type=13` 是等级成长型，`type=16` 是固定值。**
 
 ### 26.7 融合效果（single_mode_15_fusion_effect，9 行）
+
+> ⚠️ **本节已由 §31.5 取代**。
 
 ```sql
 advice_id | condition | effect_type | value
@@ -2107,6 +2113,8 @@ public enum ScenarioId {
 ## 28. 祭典杯补充：教诲全表 + 演目效果 + 评价机制
 
 ### 28.1 ★ 十个教诲实测数据（601~1001 补齐）
+
+> ⚠️ **本节已由 §31.4 取代**（补上了底子/材料分组与 effect_type 来源标注）。
 
 | 教诲 | effect_type | 值域 | 等级曲线 |
 |---|---|---|---|
