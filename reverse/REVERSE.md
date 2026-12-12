@@ -131,3 +131,78 @@ int GetTrainingFailureRate(int baseRate, List<int> effectIds) {
 2. **Cpp2IL 2022.0.7 的 Android 路径识别有 bug**，报 `Failed to locate any executable`，与 metadata 无关
 3. 反汇编时 IL2CPP 泛型初始化（`adrp` + `bl sub_46e5a3c`）会占前 20-30 条指令，业务逻辑在后面
 4. `strip` 过的 .so 没有符号，但 metadata 提供全部方法名 + RVA，两者结合即可定位任意方法
+
+## 4. 育成数据模型（SingleModeChara）
+
+**结论：育成状态就是 `SingleModeChara` 这个类，五维 + 上限 + 心情全在里面。**
+
+```c
+public class SingleModeChara {
+    int speed;       // 0x1c  ★速度
+    int stamina;     // 0x20  ★耐力
+    int power;       // 0x24  ★力量
+    int wiz;         // 0x28  ★智力
+    int guts;        // 0x2c  ★根性
+    int vital;       // 0x30  ★体力
+
+    int max_speed;   // 0x34  ┐
+    int max_stamina; // 0x38  │ 加上所有加成后的上限
+    int max_power;   // 0x3c  │
+    int max_wiz;     // 0x40  │
+    int max_guts;    // 0x44  ┘
+
+    int default_max_speed;   // 0x48  ┐
+    int default_max_stamina; // 0x4c  │ 未加成的基础上限
+    int default_max_power;   // 0x50  │ （来自角色卡 / 初始值）
+    int default_max_wiz;     // 0x54  │
+    int default_max_guts;    // 0x58  ┘
+    int max_vital;           // 0x5c
+
+    int motivation;  // 0x60  ★心情
+    int fans;        // 0x64
+    int race_running_style;  // 0x74 跑法
+    int talent_level;        // 0x7c
+
+    SkillData[] skill_array;               // 0x80
+    SkillTips[] skill_tips_array;          // 0x90
+    SingleModeSupportCard[] support_card_array;  // 0x98
+
+    int proper_distance_short;   // 0xa8
+    int proper_distance_mile;    // 0xac
+    int proper_distance_middle;  // 0xb0
+}
+```
+
+### 关键洞察
+
+1. **上层加成 vs 合并加成**：
+   `default_max_*` 是**未加成的基础上限**，`max_*` 是**叠加所有加成后的上限**。
+   所以「上层/下层加成」最终都汇总到 `max_*` 这个字段。
+
+2. **心情**：`motivation` 是 `int`（0~4），对应「绝不调/不调/普通/好调/绝好调」
+
+3. **体力**：`vital` / `max_vital`，训练消耗的就是它
+
+4. **距离适性**：`proper_distance_short/mile/middle` 等，是比赛相关的固有属性
+
+## 5. 其它已定位的育成类
+
+| 类 | 作用 |
+|---|---|
+| `SingleModeCommandResult` | 育成命令结果（训练/休息/比赛） |
+| `SingleModeEffectedTrainingCommandInfo` | 受效果影响的训练详情 |
+| `SingleModeTrainingFailureRateService` | 训练失败率服务（已破解公式） |
+| `SingleModeTrainingCommandEntity` | 训练命令实体（含 `failureRate` 基础值） |
+| `MasterSingleModeTrainingEffect` | master 表里的训练效果配置 |
+| `RaceManagerReplayBase._InitRandomNumber` | 回放模式的固定种子初始化 |
+| `RaceRandom` | 比赛随机数包装（委托给 `RandomNumber`） |
+| `RandomNumber` | **最终发现它直接调 Unity 的 `Random`** |
+
+## 6. 待破解清单
+
+| 机制 | 线索 |
+|---|---|
+| 训练加成累加（percent/add 叠加顺序） | `SingleModeTrainingEffect`、`MasterSingleModeTrainingEffect` |
+| 心情系数 `get_MotivationCoef` | 待反汇编 |
+| 五维属性具体增长公式 | `SingleModeCommandResult` 里应该有 |
+| 技能发动判定 | `SkillData`、`SkillTips` |
