@@ -341,3 +341,138 @@ class TrainingGainParameterEntity {
 GetTrainingGainBonusParameterList(TrainingCommandId)   // 取加成列表
 SetChangeValue(gainParameter, gainBonusParameter, cmd) // 基础 + 加成合并
 ```
+
+## 11. 支援卡完整数据模型（master.mdb 实测）
+
+数据来源：`master.mdb`（644 张表），已解 LZ4 并实测。
+
+### 11.1 表清单（支援卡相关 17 张）
+
+| 表 | 行数 | 作用 | 层级 |
+|---|---|---|---|
+| `support_card_data` | 572 | 卡本体 | 第1层 |
+| `support_card_effect_table` | 5263 | 支援效果（33种×11档） | 第2层A |
+| `support_card_unique_effect` | 424 | 固有加成（2组×5值） | 第2层B |
+| `support_card_limit` | 3 | 稀有度→突破→等级上限 | 第3层 |
+| `support_card_level` | 135 | 等级→经验 | 第3层 |
+| `support_card_limit_break` | 2 | 突破道具消耗 | 第3层 |
+| `support_card_effect_filter` | 26 | 展示分组 | 第4层(UI) |
+| `support_card_effect_filter_group` | 4 | 分组上层 | 第5层(UI) |
+| `support_card_group` | - | 同角色多卡编组 | 辅助 |
+| `support_card_team_score_bonus` | - | 队伍分数加成 | 辅助 |
+| `story_event_bonus_support_card` | - | 剧情活动加成 | 辅助 |
+
+### 11.2 `support_card_data`（572 张卡）
+
+```sql
+id, chara_id, rarity, exchange_item_id, exchange_item_num,
+effect_table_id,          -- → support_card_effect_table.id
+unique_effect_id,         -- → support_card_unique_effect.id
+support_card_type,        -- 卡类型（训练倾向）
+command_type, command_id, -- 对应训练指令
+skill_set_id, effect_id, outing_max, disp_order
+```
+
+**运行时对象 `SupportCardData` 的字段**（全部 `ObscuredInt` 混淆）：
+```c
+int _level;              // 当前等级
+int _limitBreakCount;    // 突破数 0-4
+int _maxLevel;           // 最大等级
+TrainingType _bestTraining;   // 得意训练
+List _masterSupportCardEffectList;   // 效果列表
+SupportCardUniqueEffect _masterUniqueEffect;  // 固有
+```
+
+### 11.3 `support_card_effect_table`（5263 条）
+
+```sql
+id, type, init, limit_lv5, limit_lv10, limit_lv15, limit_lv20,
+         limit_lv25, limit_lv30, limit_lv35, limit_lv40, limit_lv45, limit_lv50
+```
+
+**`-1` 表示该档位沿用上一个非 -1 的值。**
+
+样本：`(10001, 1, 5, -1, -1, 10, 10, -1, -1, 15, -1, -1, -1)`
+展开： init=5, lv5=5, lv10=5, lv15=10, lv20=10, lv25=10, lv30=10, lv35=15, lv40=15, lv45=15, lv50=15
+
+### 11.4 `support_card_unique_effect`（424 条）—— 固有加成
+
+```sql
+id, lv,
+type_0, value_0, value_0_1, value_0_2, value_0_3, value_0_4,   -- 第1组
+type_1, value_1, value_1_1, value_1_2, value_1_3, value_1_4,   -- 第2组
+idle_mode_sub_rate
+```
+
+**每组 = 1 个 type + 5 个数值槽。**
+样本：`(20001, 1, 30, 1,0,0,0,0, 13, 20,0,0,0,0, 0)`
+  → type_0=30(SkillPointBonus) value=1；type_1=13(InitialWizUp) value=20
+
+### 11.5 固有加成的 type 全表（42 种）
+
+**A 段（与支援效果共用编号）：**
+```
+1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,18,19,27,28,30
+```
+
+**B 段（固有专属，101~122）：**
+```
+101(195次), 102(1), 103(8), 104(1), 105(4), 106(2), 107(1), 108(2),
+109(3), 110(1), 111(2), 112(1), 113(5), 114(2), 115(1), 116(10),
+117(1), 118(1), 119(1), 120(2), 121(1), 122(1)
+```
+
+**`type=101` 占 195/424 = 46%，是最主流的固有类型**（语义待定）。
+
+### 11.6 `support_card_effect_table` 的 type 全表（26 种）
+
+```
+1(547), 2(394), 3(122), 4(83), 5(121), 6(91), 7(66), 8(338),
+9(89), 10(67), 11(91), 12(82), 13(39), 14(545), 15(420), 16(421),
+17(430), 18(430), 19(487), 25(27), 26(30), 27(23), 28(24),
+30(176), 31(103), 32(17)
+```
+
+（20~24 上限类、29 小游戏类在数据里**未被使用**）
+
+### 11.7 突破 → 等级上限（`support_card_limit`）
+
+```
+rarity   limit_0   limit_1   limit_2   limit_3   limit_4
+R(1)        20        25        30        35        40
+SR(2)       25        30        35        40        45
+SSR(3)      30        35        40        45        50
+```
+
+**这就是「0破20级 / 4破50级」的官方数据。**
+
+### 11.8 「B+1」与「属性+1」的精确区分
+
+| 说法 | 数据落点 | 作用 |
+|---|---|---|
+| **5B 卡** | `effect_table` 里 5 条记录 | 5 个支援效果条目 |
+| **B+1** | 某条记录的 `init`/`limit_lv*` 全部 +1 | 加成率提升 |
+| **属性+1** | `Initial*Up`(9~13) 类型 | 直接给五维 |
+| **固有** | `support_card_unique_effect` | 条件触发，代码逻辑 |
+
+**B+1 改倍率，属性+1 改基数，固有改条件。**
+
+### 11.9 wiki 数字与数据库的差异
+
+用 wiki 数值（友情 10|10|13|12|13|15|15|16|18|20|20）反查数据库**结果为空**。
+
+推断：wiki 显示的是**游戏内计算后**的数值，链路：
+```
+master 原始值（含 -1 沿用）
+  → 按等级展开
+  → 加突破加成 / 等级补正
+  → wiki 显示值
+```
+
+### 11.10 待破解
+
+- [ ] `type=101~122` 的语义（固有加成专属段）
+- [ ] `value_0` ~ `value_0_4` 五个槽的含义（猜测：按支援卡类型 / 突破阶段）
+- [ ] 支援卡加成 → 训练增益的实际换算公式
+- [ ] 得意率（`GoodTrainingRateUp`）如何转概率
+- [ ] `idle_mode_sub_rate` 的用途
