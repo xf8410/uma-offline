@@ -1,0 +1,44 @@
+name: all-ids
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          from collections import Counter
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== A. effect_table 里出现的全部 type ===")
+          cur.execute("SELECT type,COUNT(*) FROM support_card_effect_table GROUP BY type ORDER BY type")
+          et=dict(cur.fetchall())
+          for k in sorted(et): print(f"  {k:>3}  {et[k]} 条")
+          print()
+          print("=== B. unique_effect 参数里出现的全部数值（排除明显是数值的大数）===")
+          cur.execute("""SELECT value_0,value_0_1,value_0_2,value_0_3,value_0_4,
+                                value_1,value_1_1,value_1_2,value_1_3,value_1_4
+                         FROM support_card_unique_effect""")
+          c=Counter()
+          for row in cur.fetchall():
+              for v in row:
+                  if v: c[v]+=1
+          print("  出现次数最多的前 45 个值:")
+          for k,n in sorted(c.items(), key=lambda x:-x[1])[:45]:
+              print(f"    {k:>6}  ×{n}")
+          print()
+          print("=== C. 33/41/42+/99 等特殊值出现在哪个位置 ===")
+          for target in [33,41,42,99]:
+              cur.execute("""SELECT COUNT(*) FROM support_card_unique_effect
+                             WHERE value_0=? OR value_0_1=? OR value_0_2=? OR value_0_3=? OR value_0_4=?
+                                OR value_1=? OR value_1_1=? OR value_1_2=? OR value_1_3=? OR value_1_4=?""",
+                          (target,)*10)
+              print(f"  {target}: {cur.fetchone()[0]} 次")
+          PY
