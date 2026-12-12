@@ -476,3 +476,185 @@ master 原始值（含 -1 沿用）
 - [ ] 支援卡加成 → 训练增益的实际换算公式
 - [ ] 得意率（`GoodTrainingRateUp`）如何转概率
 - [ ] `idle_mode_sub_rate` 的用途
+
+## 12. 支援卡固有加成：已证实与未证实
+
+### 12.1 数据结构（master.mdb 实测）
+
+`support_card_unique_effect` 表：
+
+```sql
+id, lv,
+type_0, value_0, value_0_1, value_0_2, value_0_3, value_0_4,   -- 第1组
+type_1, value_1, value_1_1, value_1_2, value_1_3, value_1_4,   -- 第2组
+idle_mode_sub_rate
+```
+
+- 424 行 = 102 SR + 322 SSR（R 卡 148 张无固有，`unique_effect_id=0`）
+- 每张 SR/SSR 恰好 1 条，一一对应
+- 大部分卡只有第 1 组（`type_1=0`），509 个有效 type 槽位
+
+### 12.2 type 编号（42 种，实测分布）
+
+**共用段**（与 `support_card_effect_table` 同编号）：
+```
+1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,18,19,27,28,30
+```
+
+**固有专属段**（101~122）：
+```
+101(x194) 102(1) 103(8) 104(1) 105(4) 106(2) 107(1) 108(2)
+109(3) 110(1) 111(2) 112(1) 113(5) 114(2) 115(1) 116(10)
+117(1) 118(1) 119(1) 120(2) 121(1) 122(1)
+```
+
+### 12.3 官方描述文本位置（反汇编实证）
+
+```asm
+SupportCardUniqueEffect.get_Name()        RVA 0x8a1570c
+  0x08a1575c  mov  w0, #0x96        ; 150 → text_data category=150
+
+SupportCardUniqueEffect.get_Description() RVA 0x8a1576c
+  0x08a157bc  mov  w0, #0x9b        ; 155 → text_data category=155
+```
+
+**`text_data` category 语义（实测）**：
+
+| cat | 含义 |
+|---|---|
+| 75 | `[卡名]角色名` |
+| 76 | `[卡名]` |
+| 77 | 角色名 |
+| 78 | 角色名（另一形态） |
+| 150 | 固有加成名（纯卡名） |
+| 155 | 固有加成描述 |
+
+**关键：`text_data.index` 才是卡 id**，`support_card_data.chara_id` 不是角色编号，不能用来跨表关联。
+
+### 12.4 关卡（实测样本）
+
+**【silent_night.log】エアシャカール**（SSR, card=30326）
+```
+unique: type=101  values=(80, 8, 5, 3, 1)   idle_mode_sub_rate=20
+```
+
+**【今日が楽しかったから、】ダンツフレーム**（SSR, card=30269）
+```
+unique: type=101  values=(80, 8, 10, 0, 0)  idle_mode_sub_rate=20
+```
+
+**友人卡 13 张（`card_type=2`）**
+```
+20021 [共に同じ道を！]桐生院葵          type=27(10) + type=28(5)
+30021 [ようこそ、トレセン学園へ！]駿川たづな type=27(10) + type=28(5)
+30036 [徹底管理主義]樫本理子            type=27(10) + type=28(5)
+30052 [from the GROUND UP]ライトハロー   type=113 (28,30)      idle=20
+30080 [ブスッといっとく？]安心沢刺々美    type=0（空）
+30160 [Lax27au27beは迫りて]佐岳メイ          type=118 (1,60)       idle=10
+30188 [共に描くキラメキ]都留岐涼花        type=119 (50,1,60)    idle=10
+30207 [謹製ッ！特大夢にんじん！]秋川理事長   type=121 (1,2)        idle=10
+30257 [本能は吼えているか！？]タッカーブライン type=122 (19,60)     idle=30
+30276 [ゆるり、ゆこま旅館]保科健子        type=101 (60,8,5,28,5) idle=10
+30290 [American Dream]カジノドライヴ        type=101 (60,5,1,30,1) idle=10
+30305 [一杯のノスタルジア]駿川たづな         type=101 (60,4,1,30,1) idle=10
+30323 [いとどめでたき、まつりかな]吾妻       type=101 (60,3,1,4,1)  idle=10
+```
+
+**团队卡 5 张（`card_type=3`）**
+```
+30067 [尊尚親愛]玉座に集いし者たち        type=101 (80,30,2,0,0)  idle=20
+30081 [紡がれてゆく想い]チーム＜シリウス＞    type=101 (80,8,10,0,0)  idle=20
+30137 [永劫続く栄光へ]祖にして導く者        A(100,1,10,2,15) + B(100,30,1,0,0) idle=30
+30180 [この先も！]刻み続ける者たち           type=101 (80,8,10,0,0)  idle=20
+30241 [導きの光]伝説の体現者              type=101 (100,30,1,41,1) idle=30
+```
+
+### 12.5 type=101 的 value_0 = 羁绊阈值（强证据）
+
+| 卡 | value_0 | 类型 |
+|---|---|---|
+| 友人卡全部 | **60** | 友人 |
+| 普通 SSR | **80** | 速耐力根智 |
+| 团队卡（高） | **100** | 团队 |
+| 团队卡（一般） | **80** | 团队 |
+
+**三档分明：60 / 80 / 100**，与「80 羁绊、100 羁绊解锁」的社区认知吻合。
+
+### 12.6 案例：タッカーブライン 的「下回合得意率」
+
+**官方描述（`text_data` cat=155, index=30257）**：
+```
+一緒にトレーニングした他のサポートカードの次ターンの得意率をアップ
+```
+（提升一起训练过的其他支援卡在下一回合的得意率）
+
+**数据**：
+```
+type=122  values=(19, 60, 0, 0, 0)  idle_mode_sub_rate=30
+```
+
+**推断（尚未被代码证实）**：
+```
+value_0   = 19   → 目标效果类型 GoodTrainingRate
+value_0_1 = 60   → 加成量
+```
+依据：19 恰为 `SupportCardEffectType.GoodTrainingRateUp`；
+同构证据：佐岳メイ `type=118 (1, 60)`，1 = `SpecialTagEffectUp`。
+
+### 12.7 反汇编实证的相邻机制
+
+**`SupportCardUtil.IsStatusUpEffectType`（RVA 0x9978190）**
+
+```asm
+0x09978190  sub  w8, w0, #9
+0x09978194  cmp  w8, #5
+0x09978198  b.lo -> true        ; 9 <= type < 14
+0x0997819c  and  w8, w0, #0xfffffffc
+0x099781a0  cmp  w8, #0x14
+0x099781a4  cset w0, eq          ; (type & ~3) == 20
+```
+
+等价 C：
+```c
+bool IsStatusUpEffectType(int type) {
+    if ((unsigned)(type - 9) < 5) return true;   // 9,10,11,12,13 初始五维
+    return (type & ~3) == 20;                    // 20,21,22,23 上限
+}
+```
+
+**`SupportCardEffectTable.GetDefaultCalcValue`（RVA 0x8a11af0）：线性插值 + clamp**
+
+```asm
+0x08a11c38  cmp  w20, #0
+0x08a11c3c  b.le skip
+0x08a11c48  sub  w8, w22, w21     ; 上界等级 - 下界等级
+0x08a11c4c  sub  w9, w19, w21     ; 目标等级 - 下界等级
+0x08a11c50  fsub s1, s1, s0       ; 上界值 - 下界值
+0x08a11c6c  fadd s0, s1, s0       ; 下界值 + 插值
+0x08a11c74  fcmp s0, s2           ; clamp 上限
+```
+
+**`SupportCardEffectTable.SetValueArray`（RVA 0x8a118d8）**
+
+遍历字段 `0x28/0x2c/0x30/0x34/0x38/0x3c/0x40`（LimitLv20~LimitLv50），
+非 -1 的档位写入 `_effectiveValueDictionary`（0x48），并更新 `_maxEffectivenessLevel`（0x50）。
+
+### 12.8 未解部分（待继续）
+
+1. **`type=122` 的消费代码位置** —— 数据在 `support_card_unique_effect` 表，但 `SupportCardUniqueEffect` 类只有 `Id + Lv`，说明另有载体类读取 `type_0/value_0` 等列。
+2. **`value_0_1..4` 的精确语义** —— 是「多条件分支值」还是「多目标值」未知。
+3. **`idle_mode_sub_rate`** —— 字面「idle 模式副比率」，语义未证实。
+4. **「次ターン」的判定时机** —— 是训练结束写入、下回合训练读取，还是别的周期，未证实。
+
+### 12.9 平行证据：温泉系统的 type 常量
+
+```csharp
+public sealed class SingleMode12OnsenEffect {
+    private const Int32 IMMEDIATELY_EFFECT_TYPE_THRESHOLD = 100;
+    private const Int32 EFFECT_TYPE_KEY_OFFSET = 10000;
+    public Boolean IsImmediatelyEffectType { get; }
+}
+```
+
+`type >= 100` = 立即生效类。支援卡固有的 `101~122` 落在同一区间，
+但**不能直接套用**（不同系统）。
