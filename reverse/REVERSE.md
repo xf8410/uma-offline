@@ -2942,3 +2942,90 @@ stringBuffer (bytes)
 2. 用已知 ClassID（28=Texture2D / 21=Material / 43=Mesh）反查
 3. 打通对象表（pathID / byteStart / byteSize / typeID）
 4. 先做到「能列出 bundle 里所有对象及其类型」
+## 35. 类型树节点结构（已完整解出）
+
+### 35.1 节点固定 24 字节
+
+| 字段 | 宽度 | 说明 |
+|---|---|---|
+| `version` | 2 | 通常 = 1 |
+| `level` | 1 | 层级深度（0 起） |
+| `typeFlags` | 1 | 0 或 1 |
+| `typeStrOffset` | 4 | **高位置位 = 自定义字符串**，低 31 位 = stringBuffer 偏移 |
+| `nameStrOffset` | 4 | 同上 |
+| `byteSize` | 4 | 该字段占用字节数 |
+| `index` | 4 | 字段序号 |
+| `metaFlag` | 4 | 见下 |
+
+### 35.2 实测样本（三个连续有效节点）
+
+```
+偏移 900: 01 00 | 03 | 00 | de 00 00 80 | 1b 03 00 80 | 04 00 00 00 | 19 00 00 00 | 11 00 00 00
+          ver=1   lv=3  tfl  type=0x800000de  name=0x8000031b  size=4        idx=25        meta=0x11
+
+偏移 804: 01 00 | 02 | 00 | a0 03 00 80 | ae 00 00 00 | 01 00 00 00 | 16 00 00 00 | 10 00 00 00
+          ver=1   lv=2  tfl  type=0x800003a0  name=0xae        size=1        idx=22        meta=0x10
+
+偏移 708: 01 00 | 02 | 00 | a0 03 00 80 | 90 00 00 00 | 01 00 00 00 | 13 00 00 00 | 10 00 00 00
+          ver=1   lv=2  tfl  type=0x800003a0  name=0x90        size=1        idx=19        meta=0x10
+```
+
+### 35.3 metaFlag 的位含义
+
+| 位 | 含义 |
+|---|---|
+| `0x8000` | 是 Array |
+| `0x4000` | **有子节点**（后面紧跟 `childCount(4)` + 子节点列表） |
+| `0x1000` | 是 Align 字段 |
+| `0x0001~0x0F` | meta 基础类型标志 |
+
+**实测见过的值**：`0x11`、`0x10`、`0x4011`、`0x80000031`
+
+### 35.4 stringBuffer 位置
+
+```
+偏移 1254: "bytes[0]\0bytes[1]\0bytes[2]\0..."
+偏移 1384: "bytes[14]\0bytes[15]\0m_ClassName\0"
+偏移 1400: "m_Namespace\0m_As..."
+偏移 1222: "ExecutionOrder\0m_PropertiesHash\0"
+```
+
+**字符串区从 1254 之前某个位置开始**，往前还有 `ExecutionOrder` / `m_PropertiesHash`。
+
+### 35.5 已知的 ClassID
+
+```
+68: classId = 115 = MonoScript  ← 本次样本第一个类型
+```
+
+Unity 常用 ClassID：
+```
+  1 GameObject     21 Material      28 Texture2D
+ 43 Mesh           48 Shader       115 MonoScript
+128 Font          142 AssetBundle  213 Sprite
+223 ?            114 MonoBehaviour
+```
+
+### 35.6 当前卡点
+
+**nodeCount 的精确位置未定。**
+
+从 68 起：
+```
+68-71: classId = 115
+72:    isStripped = 0
+73-74: scriptTypeIndex = -1
+75-? : 待定
+```
+
+75~899 这段（825 字节）里必然包含 nodeCount 和若干节点，
+但逐个 24 字节对齐试下来，只有部分位置是有效节点，说明**中间夹着子节点计数或其他字段**。
+
+### 35.7 已排除的可能
+
+| 假设 | 结论 |
+|---|---|
+| 全程大端 | ✗ targetPlatform/typeCount 是小端 |
+| 全程小端 | ✗ version 是大端 |
+| 节点之间等距 | ✗ lv=2 的节点间隔 96 字节（4 个槽） |
+| isStripped=0 无 hash | ✗ 75~90 明显是 16 字节 hash |
