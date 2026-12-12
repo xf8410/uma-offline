@@ -24,39 +24,29 @@ jobs:
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
 
-          print("===== 1. R/SR/SSR 数量与固有覆盖 =====")
-          cur.execute("""SELECT rarity, COUNT(*),
-                                SUM(CASE WHEN unique_effect_id>0 THEN 1 ELSE 0 END)
-                         FROM support_card_data GROUP BY rarity ORDER BY rarity""")
+          print("===== 1. text_data 里找卡名 =====")
+          cur.execute("PRAGMA table_info(text_data)"); print("  cols:", [c[1] for c in cur.fetchall()])
+          for kw in ["エアシャカール","ダンツフレーム","silent night","ノエルの記憶","大望は飛んでいく","エルコンドルパサー","フクキタル","ミホノブルボン"]:
+              cur.execute("SELECT id, category, text FROM text_data WHERE text LIKE ? LIMIT 6", ("%"+kw+"%",))
+              rows=cur.fetchall()
+              print(f"\n  [{kw}] -> {len(rows)} hit")
+              for r in rows[:6]: print(f"     id={r[0]} cat={r[1]} text={r[2][:60]}")
+
+          print()
+          print("===== 2. chara_data 表 =====")
+          cur.execute("PRAGMA table_info(chara_data)"); print("  cols:", [c[1] for c in cur.fetchall()])
+          cur.execute("SELECT * FROM chara_data WHERE id IN (1032,1095,1118,1108,1056,1014,1011)")
+          for r in cur.fetchall(): print("  ", r)
+
+          print()
+          print("===== 3. 最新 20 张卡的 unique_effect =====")
+          cur.execute("SELECT id,chara_id,rarity,unique_effect_id FROM support_card_data ORDER BY id DESC LIMIT 20")
           for r in cur.fetchall():
-              print(f"  rarity={r[0]}  总数={r[1]}  有固有={r[2]}")
-
-          print()
-          print("===== 2. 卡 id 范围（找最新）=====")
-          cur.execute("SELECT MIN(id), MAX(id) FROM support_card_data")
-          print("  id range:", cur.fetchone())
-          cur.execute("SELECT id,chara_id,rarity,unique_effect_id FROM support_card_data ORDER BY id DESC LIMIT 15")
-          print("  最新 15 张（按 id 倒序）:")
-          for r in cur.fetchall(): print("   ", r)
-
-          print()
-          print("===== 3. 全 chara_id 范围 =====")
-          cur.execute("SELECT MIN(chara_id), MAX(chara_id), COUNT(DISTINCT chara_id) FROM support_card_data")
-          print("  chara_id:", cur.fetchone())
-
-          print()
-          print("===== 4. 高 chara_id（1000以上）的卡 =====")
-          cur.execute("SELECT DISTINCT chara_id FROM support_card_data WHERE chara_id>=1100 ORDER BY chara_id")
-          ids=[r[0] for r in cur.fetchall()]
-          print(f"  chara_id>=1100 的角色数={len(ids)}")
-          print("  列表:", ids)
-
-          print()
-          print("===== 5. 这些高 id 角色的卡 =====")
-          for cid in ids[-12:]:
-              cur.execute("SELECT id,rarity FROM support_card_data WHERE chara_id=? ORDER BY id", (cid,))
-              cards=cur.fetchall()
-              print(f"  chara={cid}: " + ", ".join(f"{c[0]}(R{c[1]})" for c in cards))
+              print(f"  card={r[0]} chara={r[1]} R{r[2]} ue={r[3]}")
+              if r[3]:
+                  cur.execute("SELECT type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4 FROM support_card_unique_effect WHERE id=?",(r[3],))
+                  for u in cur.fetchall():
+                      print(f"     UE A[t={u[0]} {u[1]},{u[2]},{u[3]},{u[4]},{u[5]}] B[t={u[6]} {u[7]},{u[8]},{u[9]},{u[10]},{u[11]}]")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
