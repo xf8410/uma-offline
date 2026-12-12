@@ -1,0 +1,39 @@
+name: dump-105-106
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          from collections import Counter
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("=== 105(Pool/耐力) 与 106(Study/智力) 的 scenario=1 数值 ===")
+          for cmd in [105,106]:
+              print(f"\n--- command_id={cmd} ---")
+              cur.execute("SELECT command_level,failure_rate FROM single_mode_training WHERE command_id=? ORDER BY command_level",(cmd,))
+              for r in cur.fetchall(): print(f"  lv={r[0]} fail={r[1]}")
+              cur.execute("SELECT sub_id,result_state,target_type,effect_value FROM single_mode_training_effect WHERE command_id=? AND scenario_id=1 ORDER BY result_state,sub_id",(cmd,))
+              for r in cur.fetchall(): print(f"    sub={r[0]} result={r[1]} target={r[2]} value={r[3]}")
+          print()
+          print("=== result_state 全表分布 ===")
+          cur.execute("SELECT result_state, COUNT(*) FROM single_mode_training_effect GROUP BY result_state ORDER BY result_state")
+          for r in cur.fetchall(): print(f"  result={r[0]}  ×{r[1]}")
+          print()
+          print("=== scenario_id 分布 ===")
+          cur.execute("SELECT scenario_id, COUNT(*) FROM single_mode_training_effect GROUP BY scenario_id ORDER BY scenario_id")
+          for r in cur.fetchall(): print(f"  scenario={r[0]}  ×{r[1]}")
+          print()
+          print("=== sub_id 分布 ===")
+          cur.execute("SELECT sub_id, COUNT(*) FROM single_mode_training_effect GROUP BY sub_id ORDER BY sub_id")
+          for r in cur.fetchall(): print(f"  sub={r[0]}  ×{r[1]}")
+          PY
