@@ -24,49 +24,39 @@ jobs:
           db = sqlite3.connect("master.mdb")
           cur = db.cursor()
 
-          print("===== 1. 稀有度 × 有无固有 =====")
-          cur.execute("""SELECT rarity,
-                                SUM(CASE WHEN unique_effect_id>0 THEN 1 ELSE 0 END) AS has_ue,
-                                SUM(CASE WHEN unique_effect_id=0 THEN 1 ELSE 0 END) AS no_ue,
-                                COUNT(*) AS total
+          print("===== 1. R/SR/SSR 数量与固有覆盖 =====")
+          cur.execute("""SELECT rarity, COUNT(*),
+                                SUM(CASE WHEN unique_effect_id>0 THEN 1 ELSE 0 END)
                          FROM support_card_data GROUP BY rarity ORDER BY rarity""")
           for r in cur.fetchall():
-              print(f"  rarity={r[0]}  有固有={r[1]}  无固有={r[2]}  合计={r[3]}")
+              print(f"  rarity={r[0]}  总数={r[1]}  有固有={r[2]}")
 
           print()
-          print("===== 2. 有固有的卡 × unique_effect 表覆盖 =====")
-          cur.execute("SELECT COUNT(*) FROM support_card_data WHERE unique_effect_id>0")
-          a = cur.fetchone()[0]
-          cur.execute("SELECT COUNT(*) FROM support_card_unique_effect")
-          b = cur.fetchone()[0]
-          cur.execute("""SELECT COUNT(*) FROM support_card_data c
-                         LEFT JOIN support_card_unique_effect u ON u.id=c.unique_effect_id
-                         WHERE c.unique_effect_id>0 AND u.id IS NULL""")
-          c = cur.fetchone()[0]
-          print(f"  有固有的卡={a}  unique_effect行数={b}  查不到对应={c}")
+          print("===== 2. 卡 id 范围（找最新）=====")
+          cur.execute("SELECT MIN(id), MAX(id) FROM support_card_data")
+          print("  id range:", cur.fetchone())
+          cur.execute("SELECT id,chara_id,rarity,unique_effect_id FROM support_card_data ORDER BY id DESC LIMIT 15")
+          print("  最新 15 张（按 id 倒序）:")
+          for r in cur.fetchall(): print("   ", r)
 
           print()
-          print("===== 3. 每条固有里含几个有效槽 =====")
-          cur.execute("""SELECT slots, COUNT(*) FROM (
-                            SELECT id,
-                              (CASE WHEN type_0>0 THEN 1 ELSE 0 END)+(CASE WHEN type_1>0 THEN 1 ELSE 0 END) AS slots
-                            FROM support_card_unique_effect
-                         ) GROUP BY slots ORDER BY slots""")
-          for r in cur.fetchall(): print(f"  {r[0]} 个槽 -> {r[1]} 条")
+          print("===== 3. 全 chara_id 范围 =====")
+          cur.execute("SELECT MIN(chara_id), MAX(chara_id), COUNT(DISTINCT chara_id) FROM support_card_data")
+          print("  chara_id:", cur.fetchone())
 
           print()
-          print("===== 4. 神鹰 1011 全部卡 =====")
-          cur.execute("SELECT id,rarity,effect_table_id,unique_effect_id FROM support_card_data WHERE chara_id=1011 ORDER BY id")
-          for r in cur.fetchall():
-              tag = "有固有" if r[3]>0 else "无固有"
-              print(f"  card={r[0]} rarity={r[1]} et={r[2]} ue={r[3]} {tag}")
-              cur.execute("SELECT type,init,limit_lv5,limit_lv10,limit_lv15,limit_lv20,limit_lv25,limit_lv30,limit_lv35,limit_lv40,limit_lv45,limit_lv50 FROM support_card_effect_table WHERE id=?", (r[2],))
-              for e in cur.fetchall():
-                  print(f"     eff t={e[0]:>2} {e[1:]}")
-              if r[3]:
-                  cur.execute("SELECT lv,type_0,value_0,value_0_1,value_0_2,value_0_3,value_0_4,type_1,value_1,value_1_1,value_1_2,value_1_3,value_1_4 FROM support_card_unique_effect WHERE id=?", (r[3],))
-                  for u in cur.fetchall():
-                      print(f"     UE lv={u[0]} A[t={u[1]} {u[2]},{u[3]},{u[4]},{u[5]},{u[6]}] B[t={u[7]} {u[8]},{u[9]},{u[10]},{u[11]},{u[12]}]")
+          print("===== 4. 高 chara_id（1000以上）的卡 =====")
+          cur.execute("SELECT DISTINCT chara_id FROM support_card_data WHERE chara_id>=1100 ORDER BY chara_id")
+          ids=[r[0] for r in cur.fetchall()]
+          print(f"  chara_id>=1100 的角色数={len(ids)}")
+          print("  列表:", ids)
+
+          print()
+          print("===== 5. 这些高 id 角色的卡 =====")
+          for cid in ids[-12:]:
+              cur.execute("SELECT id,rarity FROM support_card_data WHERE chara_id=? ORDER BY id", (cid,))
+              cards=cur.fetchall()
+              print(f"  chara={cid}: " + ", ".join(f"{c[0]}(R{c[1]})" for c in cards))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
