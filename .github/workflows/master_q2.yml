@@ -1,0 +1,36 @@
+name: master-q2
+on:
+  workflow_dispatch:
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: prep
+        run: |
+          curl -sL "https://github.com/xf8410/uma-offline/releases/download/android-master-v1/master-part0001.tar" -o m.tar
+          tar -xf m.tar
+          pip install lz4 --quiet
+          python3 -c "import lz4.frame; open(\"master.mdb\",\"wb\").write(lz4.frame.decompress(open(\"master.mdb.lz4\",\"rb\").read()))"
+      - name: q
+        run: |
+          python3 - <<PY
+          import sqlite3
+          db=sqlite3.connect("master.mdb"); cur=db.cursor()
+          print("== 用 index 关联测试 ==")
+          for cid in [30299,30101,20012,10036]:
+              cur.execute("SELECT category,index,text FROM text_data WHERE index=?",(cid,))
+              for r in cur.fetchall(): print(f"  card={cid} -> cat={r[0]} idx={r[1]} text={r[2]}")
+          print()
+          print("== cat=76 用 index=卡id 逐个查（空中神宫）==")
+          for cid in [10036,20012,20059,30101,30299]:
+              cur.execute("SELECT text FROM text_data WHERE category=76 AND index=?",(cid,))
+              t=cur.fetchone()
+              print(f"  card={cid}: {t[0] if t else None}")
+          print()
+          print("== 搜 silent 全表 ==")
+          for kw in ["silent","night","ノエル","サイレント"]:
+              cur.execute("SELECT category,index,text FROM text_data WHERE text LIKE ?",("%"+kw+"%",))
+              rs=cur.fetchall()
+              print(f"  [{kw}] {len(rs)}")
+              for r in rs[:6]: print(f"     cat={r[0]} idx={r[1]} {r[2]}")
+          PY
