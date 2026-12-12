@@ -3,11 +3,23 @@
 > 全部结论来自 `libil2cpp.so` 静态反汇编（自研工具链 `mlab_decomp.py`），未经运行验证。
 > 方法名与 RVA 来自 `global-metadata.dat`（v31, stride=36）与 `dump_cs_00*.bin`。
 
-## 1. 随机数（RNG）
+## 1. 随机数（RNG）—— 赛道与育成是两套
 
-**结论：赛马娘的随机数就是 `UnityEngine.Random`（Xorshift128）。**
+> ⚠️ **重要修正**：本节原写作「赛马娘的随机数就是 UnityEngine.Random」，
+> 属于过度概括。实测后确认：**赛道与育成的 RNG 位置不同**。
 
-证据（`RandomNumber` 类，`Plugins.dll`）：
+### 1.1 对照表
+
+| | 赛道（Race） | 育成（SingleMode） |
+|---|---|---|
+| RNG 位置 | **客户端** | **服务端** |
+| 实现 | `RaceRandom` → `RandomNumber` → `UnityEngine.Random` | 无客户端 RNG |
+| 可复现 | ✅ 种子固定可完全复现 | ❌ 依赖服务端响应 |
+| 证据 | 反汇编 + 类引用链 | 协议类全部在 `umamusume.Http.dll` |
+
+### 1.2 赛道：客户端 Xorshift128
+
+`RandomNumber` 类（`Plugins.dll`）反汇编：
 
 ```asm
 RandomNumber.SetRandomSeed(uint seed)   RVA 0x7259cf4
@@ -18,12 +30,9 @@ RandomNumber.GetRand(int min, int max)  RVA 0x7259d0c
   mov  w0, w1
   mov  w1, w2
   b    #0xa9021d0        ; -> UnityEngine.Random.Range
-
-RandomNumber.GetRand(float min, float max) RVA 0x7259d1c
-  b    #0xa902190        ; -> Random.Range (float)
 ```
 
-### 算法（可直接复现）
+**算法（Unity Xorshift128）**：
 
 ```c
 uint32_t x, y, z, w;
@@ -41,29 +50,50 @@ uint32_t Next() {
     w = w ^ (w >> 19) ^ t ^ (t >> 8);
     return w;
 }
-
-int Range(int min, int max) {
-    if (min == max) return min;
-    uint32_t range = (uint32_t)(max - min);
-    uint32_t limit = UINT32_MAX - (UINT32_MAX % range);
-    uint32_t r;
-    do { r = Next(); } while (r >= limit);
-    return min + (int)(r % range);
-}
-
-float Range(float min, float max) {
-    float t = (Next() & 0x7FFFFF) / 8388607.0f;
-    return min + (max - min) * t;
-}
 ```
 
-### 推论
--
-种子固定 ⇒ 整局育成/比赛完全可复现
--
-可以预计算任意时间点的随机值
--
-回放模式（`RaceManagerReplayBase._InitRandomNumber`）就是固定种子
+### 1.3 谁在用 `RandomNumber`
+
+**只有三处**（全量 grep 结果）：
+
+| 使用方 | 命名空间 | 用途 |
+|---|---|---|
+| `RaceManager._InitRandomNumber` | 赛道 | 比赛随机 |
+| `RaceManagerReplayBase._InitRandomNumber` | 赛道 | 回放固定种子 |
+| `RandomRatioTable` | `Gallop.Live` | 演唱会系统 |
+
+**育成（SingleMode）不在其中。**
+
+### 1.4 育成：服务端算
+
+关键类型全部在 `umamusume.Http.dll`（网络协议库）：
+
+```csharp
+public class SingleModeCommandResult {      // 训练结果
+    public Int32 command_id;    // 0x10
+    public Int32 sub_id;        // 0x14
+    public Int32 result_state;  // 0x18  ← 成败状态由服务端返回
+}
+
+public class SingleModeCommandInfo {        // 训练命令
+    public Int32 failure_rate;  // 0x38  ← 失败率由服务端返回
+}
+
+// 抽卡也全是网络请求
+public class SingleModeArcFactorLotteryRequest / Response / Task
+public class SingleModeBreedersFactorLotteryRequest
+```
+
+**育成的抽卡、训练成败、失败率，全部走网络请求。**
+
+### 1.5 对单机版的含义
+
+| 系统 | 单机可行性 |
+|---|---|
+| 赛道 | ✅ 完全可复现（种子算法已知） |
+| 育成训练成败 | ⚠️ 需自行实现（服务端逻辑未知） |
+| 育成抽卡 | ⚠️ 需自行实现 |
+| 育成事件 | ⚠️ 需自行实现 |
 
 ## 2. 训练失败率（已修正）
 
