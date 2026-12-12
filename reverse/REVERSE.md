@@ -1701,3 +1701,131 @@ adb logcat -d | grep -iE "Uma|Unity|hachimi|il2cpp|AndroidRuntime"
 **分水岭**：
 - **没有** `Initialize engine version: 2022.3.62f2` → 引擎根本没启动 → 命中 P0-1/P0-3
 - **有** → 引擎起来了，黑屏属于第二层（P1-1 资源）
+## 25. 继承系统（第 6 层）
+
+### 25.1 表结构（日服 master.mdb 实测）
+
+```
+succession_factor              2679 行   因子主表
+succession_factor_effect       6977 行   因子效果
+succession_relation            3505 行   相性关系
+succession_relation_member     7816 行   相性成员
+succession_relation_rank          3 行   相性等级
+succession_initial_factor        13 行   初始因子
+succession_factor_addon_effect    2 行   因子附加效果
+single_mode_12_factor_bonus       9 行   因子加成
+```
+
+### 25.2 因子目标类型枚举（FactorTargetType）
+
+```csharp
+public enum FactorTargetType {
+    Balance = 0,
+    Speed = 1, Stamina = 2, Power = 3, Guts = 4, Wiz = 5,
+    Turf = 11, Dirt = 12,
+    Nige = 21, Senko = 22, Sashi = 23, Oikomi = 24,
+    Short = 31, Mile = 32, Middle = 33, Long = 34,
+    Skill = 41,
+    MatchBonus = 51,
+    MaxSpeed = 61, MaxStamina = 62, MaxPower = 63, MaxGuts = 64, MaxWiz = 65,
+}
+```
+
+### 25.3 因子主表结构（succession_factor）
+
+```sql
+factor_id, factor_group_id, rarity, grade, factor_type,
+effect_group_id, succession_search_hidden, start_date, end_date
+```
+
+**factor_type 分布**（每个 rarity 各有 1/2/3 三档）：
+```
+type=1     5 个/rarity   ← 属性因子（速耐力根智 5 种）
+type=2    10 个/rarity   ← 适性因子
+type=3   276 个/rarity   ← 技能因子
+type=4   466 个/rarity   ← 剧情/其他
+type=5    37 个/rarity
+type=6    35 个/rarity
+type=8     4 个/rarity
+type=9    51 个/rarity
+type=10    2 个/rarity
+```
+
+### 25.4 初始因子继承点数（succession_initial_factor）★
+
+```
+type=1 属性因子:
+  星级1 → add_point = 5
+  星级2 → add_point = 12
+  星级3 → add_point = 21
+
+type=1 + value_2=1（白因子变体）:
+  星级1 → 4
+  星级2 → 9
+  星级3 → 16
+
+type=2 适性因子:
+  value_1 = 1~3   → 1 点
+  value_1 = 4~6   → 2 点
+  value_1 = 7~9   → 3 点
+  value_1 = 10+   → 4 点
+
+type=3 技能因子:
+  星级1 → 0 点
+  星级2 → 0 点
+  星级3 → 0 点
+```
+
+### 25.5 相性等级（succession_relation_rank）
+
+```
+rank=1:   0 ~ 50
+rank=2:  51 ~ 150
+rank=3: 151 ~ 9999
+```
+
+### 25.6 因子效果分布（succession_factor_effect 6977 行）
+
+| target_type | 含义 | 条数 | value_1 范围 |
+|---|---|---|---|
+| 1~5 | 五维（速耐力根智） | 64~88 | 1~54 |
+| 6 | 待确认 | 52 | 1~15 |
+| 7 | 待确认 | 120 | 6~18 |
+| 11/12 | 场地适性 | 各 4 | 1~2 |
+| 21~24 | 跑法适性 | 各 4 | 1~2 |
+| 31~34 | 距离适性 | 各 4 | 1~2 |
+| **41** | **技能** | **3567** | 200012~920771（技能 ID） |
+| 51 | MatchBonus | 7 | 1000011~1000017 |
+| 61~65 | 五维上限 | 478~662 | 1~6 |
+
+**target_type=41 占 3567 条，是所有因子里最大的类别**（技能因子）。
+
+### 25.7 环境备注：本地 master.mdb 解压
+
+日服 `master.mdb.lz4`（14.9 MB）→ 解压 **44.2 MB**（国服只有 22.8 MB）。
+
+工具：
+```bash
+node /sdcard/umameta/tools/lz4dec.js <input.lz4> <output>
+node /sdcard/umameta/tools/q.js "SELECT ..."        # 直接查
+node /sdcard/umameta/tools/q.js --tables <正则>      # 列表
+node /sdcard/umameta/tools/q.js --schema <表>        # 看结构
+```
+
+> LZ4 frame 解码要点：FLG 的 `B.Indep=0` 表示**块之间可以互相引用**，
+> 必须用连续输出缓冲，否则跨块回溯复制会取到错位数据（第一版就踩了这个坑）。
+
+### 25.8 国服 vs 日服差异（复核结论）
+
+| 项 | 国服 | 日服 |
+|---|---|---|
+| master.mdb 大小 | 22.8 MB | **44.2 MB** |
+| text_data 行数 | 较少 | **99,637** |
+| text_data cat=394 | 46 行 | **61 行** |
+| single_mode_training | 239 行 | 239 行（**一致**） |
+| single_mode_training_effect | 886 行 | 886 行（**一致**） |
+| race_motivation_rate | 9600~10400 | 同（**一致**） |
+| sub_id 分布 | 826/30/30 | 同（**一致**） |
+| result_state 分布 | 1×29, 2×857 | 同（**一致**） |
+
+**结论：核心机制层面国服 = 日服，差异只在新内容（新剧本/新卡/新角色）。**
