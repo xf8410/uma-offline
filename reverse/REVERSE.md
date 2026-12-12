@@ -3305,3 +3305,152 @@ for (let n = 0; n < nodeCount; n++, p += 32) {
 ⏳ 对象表（12 个对象）     已定位起点 38120
 ⏳ 数据段                  未开始
 ```
+## 39. 🎉 全链路打通：从二进制到可读内容
+
+### 39.1 端到端结果
+
+```
+输入: ui_statusbox.bundle (329,636 字节)
+       ↓ tools/unityfs.js
+UnityFS v8 / 2022.3.62f2 / lz4hc
+9 blocks → 1,077,999 字节
+       ↓
+2 nodes: CAB-xxx (142,287) + CAB-xxx.resS (935,712)
+       ↓ tools/sf.js
+SerializedFile v22: 8 类型 / 12 对象
+       ↓ 读 AssetBundle 对象
+名字: uianimation/flash/singlemode/sport/pf_fl_singlemode_sport_training_statusbox00.a
+```
+
+**从裸二进制读懂「这个 bundle 装的是什么」，全链路已通。**
+
+### 39.2 最终确认的格式
+
+**UnityFS 头**：
+```
+signature        "UnityFS\0"
+formatVersion    uint32  = 8
+unityVersion     cstring
+unityRevision    cstring
+size             int64
+cib              uint32  (compressedBlocksInfoSize)
+uib              uint32  (uncompressedBlocksInfoSize)
+flags            uint32
+```
+
+**flags 位**：
+```
+0x3F   compressionType (0=none 1=lzma 2=lz4 3=lz4hc)
+0x80   BlocksInfoAtTheEnd
+0x200  BlockInfoNeedPaddingAtStart
+```
+
+**blocksInfo（解压后）**：
+```
+[16 字节 padding]   ← 0x200 导致
+blockCount   uint32
+区块: uncompressedSize(4) compressedSize(4) flags(2)
+nodeCount    uint32
+节点: offset(8) size(8) flags(4) path(cstring)
+```
+
+**SerializedFile v22**：
+```
+version      uint32  @8   大端
+unityVersion cstring @48
+targetPlatform uint32      小端
+typeTreeEnabled uint8
+typeCount    uint32
+
+每个类型:
+  classId          uint32
+  isStripped       uint8
+  scriptTypeIndex  int16
+  hash             (scriptIdx>=0) ? 32 : 16 字节
+  nodeCount        uint32
+  stringBufferSize uint32
+  nodes            nodeCount × 32 字节
+  stringBuffer     stringBufferSize 字节
+  padding          4 字节
+
+对象表:
+  objectCount  uint32
+  每条 24 字节:
+    pathID     int64
+    byteStart  int64   ★ 8 字节
+    byteSize   uint32
+    typeID     uint32
+```
+
+### 39.3 实收数据
+
+```
+类型 8 个 / 对象 12 个 / 节点总数 1061
+
+[0] 115 MonoScript       35 节点
+[1]   4 Transform        26 节点
+[2] 114 MonoBehaviour    24 节点  scriptIdx=2
+[3]   1 GameObject       15 节点
+[4] 114 MonoBehaviour   111 节点  scriptIdx=1
+[5] 142 AssetBundle      58 节点
+[6]  28 Texture2D        48 节点
+[7] 114 MonoBehaviour   744 节点  scriptIdx=0
+```
+
+### 39.4 工具链（全部自研、零依赖）
+
+```
+tools/lz4block.js      LZ4 block 解码（Unity 用）
+tools/lz4dec.js        LZ4 frame 解码（master.mdb.lz4 用）
+tools/unityfs.js       UnityFS 容器解析
+tools/sf.js            SerializedFile v22 解析
+tools/q.js             master.mdb 查询
+tools/umq.js           反汇编查询
+```
+
+### 39.5 七个坑的最终记录（这是最值钱的部分）
+
+| # | 错误假设 | 实际 | 定位方式 |
+|---|---|---|---|
+| 1 | 字符串长度数错（2022.3.62f2 = 13） | **11 字节**（10 字符 + \0） | 后面全错才对上发现的 |
+| 2 | 块之间也 16 字节对齐 | **只有起始对齐** | 最后一块越界 158 字节 |
+| 3 | classId 从 68 起 | **从 69 起** | 逐字节打印 |
+| 4 | 节点 24 字节 | **32 字节**（24+8） | 有效节点间隔 96 |
+| 5 | strSize 在节点后 | **在节点前** | type0 解析到 1220 接字符串 |
+| 6 | 字符串区无 padding | **固定 4 字节** | 1443 到 1447 差 4 |
+| 7 | hash 恒 16 字节 | **scriptIdx>=0 时 32 字节** | type7 scriptIdx=0 越界 |
+
+**外加字节序**：version 大端，其余小端。
+
+### 39.6 方法论：唯一可靠的校验
+
+**节点的 `index` 字段必须严格 0,1,2,3... 递增。**
+
+```javascript
+let expectIdx = 0;
+for (let n = 0; n < nodeCount; n++, p += 32) {
+    if (b.readUInt32LE(p + 16) !== expectIdx) throw new Error("结构错位");
+    expectIdx++;
+}
+```
+
+**为什么只有它管用**：
+- `ver` 实测有 1 也有 7
+- `lv` 0~12 都可能
+- `size` -1 到 65535
+- `meta` 位组合多
+- **只有 `index` 是绝对连续的**
+
+### 39.7 剩余工作
+
+```
+✅ UnityFS 容器
+✅ SerializedFile 头
+✅ 类型树 8/8
+✅ 对象表 12 个
+✅ AssetBundle 名字
+⏳ AssetBundle 内 asset 列表（格式待定，当前解析出大数）
+⏳ 按类型定义读字段（Texture2D 的宽高格式、Mesh 的顶点等）
+⏳ resS 外部资源引用
+⏳ 渲染
+```
